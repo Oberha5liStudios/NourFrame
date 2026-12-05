@@ -432,6 +432,7 @@
         "pkce.code.challenge.method": "S256"
       },
       "optionalClientScopes": [
+        "offline_access",
         "health:read",
         "health:write",
         "plans:read",
