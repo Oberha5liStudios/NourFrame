@@ -53,6 +53,13 @@ const { access_token } = await request(
   }),
 );
 const admin = (path, method = 'GET', data) => request(realm + path, method, data, access_token);
+async function enableAssistantRefresh(client, scopeId) {
+  const path = '/clients/' + client.id;
+  await admin(path + '/optional-client-scopes/' + scopeId, 'PUT');
+  // Keycloak checks the user's effective offline_access role at code exchange.
+  const role = await admin('/roles/offline_access');
+  await admin(path + '/scope-mappings/realm', 'POST', [role]);
+}
 // Apply connection-specific settings to the pre-registered ChatGPT client.
 if (process.argv.includes('--chatgpt-only')) {
   const [mode, ...options] = process.argv.slice(2);
@@ -67,13 +74,13 @@ if (process.argv.includes('--chatgpt-only')) {
   if (client?.clientId !== 'healthos-mcp-client' || !scope) {
     throw Error('Import the NourFrame realm and assistant client first');
   }
-  await admin('/clients/' + client.id + '/optional-client-scopes/' + scope.id, 'PUT');
+  await enableAssistantRefresh(client, scope.id);
   if (callback) {
     const path = '/clients/' + client.id;
     const current = await admin(path);
     const redirectUris = current.redirectUris ?? [];
     if (!redirectUris.includes(callback)) {
-      await admin(path, 'PUT', { redirectUris: [...redirectUris, callback] });
+      await admin(path, 'PUT', { ...current, redirectUris: [...redirectUris, callback] });
     }
     if (!(await admin(path)).redirectUris?.includes(callback)) throw Error('Could not verify the ChatGPT callback.');
     console.log('ChatGPT callback registered and verified.');
@@ -120,7 +127,8 @@ const mobile = await clients('healthos-mobile'),
   assistant = await clients('healthos-mcp-client');
 if (!mobile || !assistant) throw Error('Import the NourFrame realm and clients first');
 await assign(mobile, ['basic', 'profile', 'healthos-api-audience'], ['offline_access']);
-await assign(assistant, ['basic', 'profile', 'healthos-api-audience'], ['offline_access']);
+await assign(assistant, ['basic', 'profile', 'healthos-api-audience']);
+await enableAssistantRefresh(assistant, scopes.get('offline_access'));
 if (!assistant.consentRequired)
   await admin('/clients/' + assistant.id, 'PUT', { ...assistant, consentRequired: true });
 const id = env.KEYCLOAK_ERASURE_CLIENT_ID;
