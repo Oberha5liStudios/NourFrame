@@ -44,6 +44,11 @@ void main() {
       expect(await db.select(db.localFoodLogs).get(), isEmpty);
       await db.publishPlan(plan);
       final row = (await db.watchMealsForDay(now).first).single;
+      expect(
+        await db.diary(now).first,
+        isEmpty,
+        reason: 'Publishing a meal plan must leave actual intake unchanged.',
+      );
       final stock = [
         {
           'id': 'beans',

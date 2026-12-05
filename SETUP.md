@@ -234,7 +234,7 @@ For an interactive first install, `python3 scripts/setup-mobile-login.py` runs t
 
 For an existing installation, run `docker compose run --rm -T --no-deps identity-setup --sign-in-page-only` after pulling the update to apply the NourFrame sign-in branding and make first and last names optional for mobile sign-in. On Android, install the updated APK over your existing copy to keep your session. On a fresh install or after signing out, tap **Sign in securely**. Your server’s NourFrame sign-in form opens inside the app.
 
-To enable fingerprint unlock, open the profile icon on **Today**, choose **Account & privacy**, and turn on **Biometric unlock**. Confirm using a fingerprint or another biometric enrolled on the phone. NourFrame then locks when you leave the app or restart it. Signing out clears this preference. An existing working server needs no update for these Android features.
+To enable fingerprint unlock, open the profile icon on **Today**, choose **Account & privacy**, and turn on **Biometric unlock**. Confirm using a fingerprint or another biometric enrolled on the phone. NourFrame then locks when you leave the app or restart it. When signing out, confirm the Android biometric prompt to keep a protected sign-in credential on this phone. Next time, choose **Sign in with fingerprint**. Fingerprint sign-in after sign-out requires an internet connection. If you cancel saving the credential or your server revokes it, use **Sign in securely**. An existing working server needs no update for these Android features.
 
 The deployment provisions database roles, migrates PostgreSQL, initializes the private bucket and waits for service readiness. Subsequent deployments take an encrypted backup before migration. Release tags must be unique. The operator command configures existing realms as well as fresh imports. Run it again after changing the erasure client secret. Check both public policy pages, sign in with PKCE, and exercise an export using the production configuration.
 
@@ -271,6 +271,14 @@ flutter build apk --debug --dart-define=AUTH_DEV_BYPASS=false \
   --dart-define="API_BASE_URL=$origin" \
   --dart-define="KEYCLOAK_ISSUER=$origin/realms/healthos"
 ```
+
+### Connect ChatGPT to the meal planner
+
+On an existing Droplet, pull the current checkout and run `docker compose run --rm -T --no-deps identity-setup --chatgpt-only`. This assigns the optional refresh scope to the existing assistant client. In NourFrame, open **Today → profile → Account & privacy** and enable **Allow connected assistants**.
+
+On ChatGPT web, go to **Plugins → + → Add custom MCP server**. Name the plugin **NourFrame**, select your public HTTPS endpoint ending in `/mcp`, and choose OAuth with the pre-registered public client ID `healthos-mcp-client`. Leave the client secret empty. For meal planning, the tools need `plans:read` and `plans:write`. Complete sign-in with the same NourFrame account as on your phone, create the plugin and install it. The registered redirect URI is `https://chatgpt.com/connector_platform_oauth_redirect`. Check the exact callback in ChatGPT if the issuer reports an invalid redirect.
+
+In a new chat, select **@NourFrame** and ask it to read next week’s meal plan. To test a write, ask it to create a draft with one dinner for next week and read it back. Open that week and select the draft in the phone’s Planner. ChatGPT workspace permissions and plan eligibility govern write access. [OpenAI’s custom MCP setup guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 ### Rollback
 
