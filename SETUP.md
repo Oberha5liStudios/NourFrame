@@ -209,6 +209,14 @@ On the Droplet, install Docker Engine, Docker Compose v2 and Node 24 for identit
 - Set the dedicated Keycloak erasure client ID and secret, Keycloak bootstrap administrator values, and optional provider settings. The erasure client needs the realm’s `manage-users` role. Use a dedicated NourFrame realm. The API receives the service credential. Bootstrap administrator credentials stay with Keycloak and the operator.
 - Generate the backup key on a trusted recovery machine with `age-keygen -o nourframe-recovery.key`. Set only its public recipient on the droplet. Configure the encrypted backup destination and separately retain production configuration, signing keys and the Hevy encryption key in your secret manager.
 
+For the bundled MinIO service, run these commands once after configuring the private environment. The final command grants the application account access to its bucket and verifies an upload, download and deletion using that account.
+
+```sh
+docker compose up -d --build --wait minio
+./scripts/prepare-minio-bucket.sh
+docker compose run --rm --build --no-deps storage-access
+```
+
 ```sh
 chmod 600 .env
 scripts/deploy.sh deploy release-001
