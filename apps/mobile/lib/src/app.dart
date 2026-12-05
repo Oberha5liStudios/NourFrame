@@ -135,7 +135,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 if(!await launchUrl(url,mode:LaunchMode.externalApplication) && mounted)setState(()=>error='Could not open the privacy policy.');
               },child:const Text('Privacy policy'))),
               const SizedBox(height: 12),
-              const Text('Uses your self-hosted Keycloak account with PKCE.', style: TextStyle(color: Colors.white54)),
+              const Text('Your browser will open for sign-in, then bring you back to NourFrame.', style: TextStyle(color: Color(0xff53655a))),
             ],
           ),
         ),

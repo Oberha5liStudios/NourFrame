@@ -1,5 +1,7 @@
 {
   "realm": "healthos",
+  "displayName": "NourFrame",
+  "displayNameHtml": "NourFrame",
   "enabled": true,
   "registrationAllowed": false,
   "resetPasswordAllowed": true,
