@@ -13,6 +13,41 @@ https://{$API_DOMAIN} {
 	}
 	encode zstd gzip
 
+	# Fixed stage names let the operator trace setup without logging headers,
+	# source addresses, query strings, tool arguments or OAuth callbacks.
+	map {http.request.orig_uri.path} {mcp_stage} {
+		~^/mcp/?$ transport
+		/mcp/ready readiness
+		~^/\.well-known/oauth-protected-resource(/mcp)?$ resource
+		~^/\.well-known/(oauth-authorization-server|openid-configuration)/realms/healthos$ issuer
+		/realms/healthos/.well-known/openid-configuration issuer
+		/realms/healthos/protocol/openid-connect/auth authorize
+		/realms/healthos/protocol/openid-connect/token token
+		default other
+	}
+	@unrelated expression `{mcp_stage} == "other"`
+	log_skip @unrelated
+	log_append mcp_stage {mcp_stage}
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+
+	# Serve both protected-resource discovery paths using the same document.
+	@resourceDiscovery path /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp
+	handle @resourceDiscovery {
+		rewrite * /.well-known/oauth-protected-resource/mcp
+		reverse_proxy mcp:3001
+	}
+	rewrite /.well-known/openid-configuration/realms/healthos /realms/healthos/.well-known/openid-configuration
+
 	@identity path /realms/* /admin /admin/* /resources/* /.well-known/openid-configuration/* /.well-known/oauth-authorization-server/*
 	handle @identity {
 		reverse_proxy keycloak:8080
@@ -22,8 +57,9 @@ https://{$API_DOMAIN} {
 		rewrite * /ready
 		reverse_proxy mcp:3001
 	}
-	@assistant path /mcp /.well-known/oauth-protected-resource/mcp
+	@assistant path /mcp /mcp/
 	handle @assistant {
+		rewrite * /mcp
 		reverse_proxy mcp:3001
 	}
 	handle {
