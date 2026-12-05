@@ -19,8 +19,9 @@ https://{$API_DOMAIN} {
 		~^/mcp/?$ transport
 		/mcp/ready readiness
 		~^/\.well-known/oauth-protected-resource(/mcp)?$ resource
-		~^/\.well-known/(oauth-authorization-server|openid-configuration)/realms/healthos$ issuer
+		~^/\.well-known/(oauth-authorization-server|openid-configuration)(/realms/healthos)?$ issuer
 		/realms/healthos/.well-known/openid-configuration issuer
+		/realms/healthos/clients-registrations/openid-connect registration
 		/realms/healthos/protocol/openid-connect/auth authorize
 		/realms/healthos/protocol/openid-connect/token token
 		default other
@@ -46,7 +47,17 @@ https://{$API_DOMAIN} {
 		rewrite * /.well-known/oauth-protected-resource/mcp
 		reverse_proxy mcp:3001
 	}
-	rewrite /.well-known/openid-configuration/realms/healthos /realms/healthos/.well-known/openid-configuration
+	@issuerAlias path /.well-known/openid-configuration /.well-known/oauth-authorization-server /.well-known/openid-configuration/realms/healthos
+	rewrite @issuerAlias /realms/healthos/.well-known/openid-configuration
+
+	@register {
+		method POST
+		path /realms/healthos/clients-registrations/openid-connect
+		header !Authorization
+	}
+	handle @register {
+		reverse_proxy chatgpt-registration:3002
+	}
 
 	@identity path /realms/* /admin /admin/* /resources/* /.well-known/openid-configuration/* /.well-known/oauth-authorization-server/*
 	handle @identity {

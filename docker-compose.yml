@@ -23,7 +23,7 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     networks: [edge]
-    depends_on: [api, mcp, keycloak]
+    depends_on: [api, mcp, keycloak, chatgpt-registration]
 
   api:
     build:
@@ -217,17 +217,34 @@ services:
       start_period: 5m
     deploy: { resources: { limits: { memory: 512M } } }
 
+  chatgpt-registration:
+    image: ${NOURFRAME_REGISTRATION_IMAGE:-nourframe-mcp:${RELEASE_TAG:-local}}
+    user: "1000:1000"
+    restart: unless-stopped
+    command: ["node", "/workspace/apps/mcp/chatgpt-registration.mjs"]
+    read_only: true
+    environment:
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER}
+      MCP_RESOURCE_URL: ${MCP_RESOURCE_URL}
+    volumes:
+      - ./apps/mcp/chatgpt-registration.mjs:/workspace/apps/mcp/chatgpt-registration.mjs:ro
+      - registration-window:/registration:ro
+    networks: [edge]
+    deploy: { resources: { limits: { memory: 96M } } }
+
   identity-setup:
     profiles: ["maintenance"]
     image: node:24-bookworm-slim
     entrypoint: ["node", "/work/scripts/configure-keycloak.mjs"]
     environment:
+      MCP_RESOURCE_URL: ${MCP_RESOURCE_URL}
       KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER}
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       KEYCLOAK_ERASURE_CLIENT_ID: ${KEYCLOAK_ERASURE_CLIENT_ID}
       KEYCLOAK_ERASURE_CLIENT_SECRET: ${KEYCLOAK_ERASURE_CLIENT_SECRET}
     volumes:
+      - registration-window:/registration
       - ./scripts/configure-keycloak.mjs:/work/scripts/configure-keycloak.mjs:ro
       - ./infrastructure/keycloak/healthos-realm.json:/work/infrastructure/keycloak/healthos-realm.json:ro
     networks: [edge]
@@ -260,4 +277,5 @@ volumes:
   caddy-data:
   caddy-config:
   backup-data:
+  registration-window:
 

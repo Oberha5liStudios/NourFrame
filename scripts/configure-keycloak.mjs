@@ -1,5 +1,6 @@
 // Run with the realm administrator's environment on the deployment host.
-import { readFile } from 'node:fs/promises';
+import { chown, readFile, rename, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { json } from 'node:stream/consumers';
 const env = process.env;
 const issuer = new URL(env.KEYCLOAK_ISSUER);
@@ -38,7 +39,7 @@ async function request(url, method = 'GET', data, token) {
     error.status = response.status;
     throw error;
   }
-  if (response.status === 204 || response.status === 201) return;
+  if (response.status === 204) return;
   const body = await response.text();
   return body ? JSON.parse(body) : undefined;
 }
@@ -59,6 +60,48 @@ async function enableAssistantRefresh(client, scopeId) {
   // Keycloak checks the user's effective offline_access role at code exchange.
   const role = await admin('/roles/offline_access');
   await admin(path + '/scope-mappings/realm', 'POST', [role]);
+}
+if (process.argv[2] === '--open-chatgpt-registration') {
+  const components = await admin('/components?type=org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy');
+  const policy = components.find(c => c.subType === 'authenticated' && c.providerId === 'allowed-client-templates');
+  if (!policy) throw Error('Missing authenticated client registration scope policy');
+  const scopes = await admin('/client-scopes');
+  const names = ['basic', 'profile', 'healthos-api-audience', 'health:read', 'health:write',
+    'plans:read', 'plans:write', 'offline_access'];
+  if (!names.every(name => scopes.some(s => s.name === name))) throw Error('Run identity setup first');
+  // Bind new tokens to the public MCP resource and enable the subject's existing refresh role.
+  const resource = new URL(env.MCP_RESOURCE_URL);
+  if (resource.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(resource.hostname))
+    throw Error('Use the public HTTPS MCP resource URL');
+  const assistantScope = 'nourframe-chatgpt-access';
+  let mapping = scopes.find(s => s.name === assistantScope);
+  if (!mapping) {
+    await admin('/client-scopes', 'POST', { name: assistantScope, protocol: 'openid-connect',
+      attributes: { 'include.in.token.scope': 'false', 'display.on.consent.screen': 'false' } });
+    mapping = (await admin('/client-scopes')).find(s => s.name === assistantScope);
+  }
+  const path = '/client-scopes/' + mapping.id;
+  await admin(path + '/scope-mappings/realm', 'POST', [await admin('/roles/offline_access')]);
+  const mappers = path + '/protocol-mappers/models';
+  const audience = (await admin(mappers)).find(m => m.name === 'NourFrame MCP resource');
+  const mapper = { name: 'NourFrame MCP resource', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper',
+    config: { 'included.custom.audience': resource.href, 'access.token.claim': 'true' } };
+  if (!audience) await admin(mappers, 'POST', mapper);
+  else await admin(mappers + '/' + audience.id, 'PUT', { ...mapper, id: audience.id });
+  const allowed = policy.config['allowed-client-scopes'] ?? [];
+  await admin('/components/' + policy.id, 'PUT', { ...policy, config: { ...policy.config,
+    'allowed-client-scopes': [...new Set([...allowed, ...names, assistantScope])] } });
+  const file = env.REGISTRATION_WINDOW_FILE ?? '/registration/window.json';
+  const expiration = 3600;
+  const window = await admin('/clients-initial-access', 'POST', { count: 5, expiration });
+  if (!window?.token) throw Error('Keycloak did not issue a registration window');
+  const temporary = file + '.' + randomUUID();
+  await writeFile(temporary, JSON.stringify({ token: window.token, expiresAt: Date.now() + expiration * 1000 }),
+    { mode: 0o600, flag: 'wx' });
+  if (process.getuid() === 0) await chown(temporary, 1000, 1000);
+  await rename(temporary, file);
+  console.log('ChatGPT registration ready for one hour. Connected plugins continue working after it closes.');
+  process.exit(0);
 }
 // Apply connection-specific settings to the pre-registered ChatGPT client.
 if (process.argv.includes('--chatgpt-only')) {
