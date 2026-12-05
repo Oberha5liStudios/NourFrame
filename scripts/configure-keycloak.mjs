@@ -53,6 +53,17 @@ const { access_token } = await request(
   }),
 );
 const admin = (path, method = 'GET', data) => request(realm + path, method, data, access_token);
+// Existing deployments can enable refresh for ChatGPT without changing other clients.
+if (process.argv.includes('--chatgpt-only')) {
+  const [client] = await admin('/clients?clientId=healthos-mcp-client');
+  const scope = (await admin('/client-scopes')).find((entry) => entry.name === 'offline_access');
+  if (client?.clientId !== 'healthos-mcp-client' || !scope) {
+    throw Error('Import the NourFrame realm and assistant client first');
+  }
+  await admin('/clients/' + client.id + '/optional-client-scopes/' + scope.id, 'PUT');
+  console.log('NourFrame ChatGPT client ready.');
+  process.exit(0);
+}
 const current = await admin('');
 if (current.displayName !== template.displayName || current.displayNameHtml !== template.displayNameHtml) {
   await admin('', 'PUT', { displayName: template.displayName, displayNameHtml: template.displayNameHtml });
@@ -92,7 +103,7 @@ const mobile = await clients('healthos-mobile'),
   assistant = await clients('healthos-mcp-client');
 if (!mobile || !assistant) throw Error('Import the NourFrame realm and clients first');
 await assign(mobile, ['basic', 'profile', 'healthos-api-audience'], ['offline_access']);
-await assign(assistant, ['basic', 'profile', 'healthos-api-audience']);
+await assign(assistant, ['basic', 'profile', 'healthos-api-audience'], ['offline_access']);
 if (!assistant.consentRequired)
   await admin('/clients/' + assistant.id, 'PUT', { ...assistant, consentRequired: true });
 const id = env.KEYCLOAK_ERASURE_CLIENT_ID;
