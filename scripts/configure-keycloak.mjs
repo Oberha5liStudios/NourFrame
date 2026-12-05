@@ -53,14 +53,31 @@ const { access_token } = await request(
   }),
 );
 const admin = (path, method = 'GET', data) => request(realm + path, method, data, access_token);
-// Existing deployments can enable refresh for ChatGPT without changing other clients.
+// Apply connection-specific settings to the pre-registered ChatGPT client.
 if (process.argv.includes('--chatgpt-only')) {
+  const [mode, ...options] = process.argv.slice(2);
+  const [flag, callback] = options;
+  const chatgptCallback = /^https:\/\/chatgpt\.com\/(?:connector_platform_oauth_redirect|connector\/oauth\/[A-Za-z0-9_-]+)$/;
+  const hasExactCallback = options.length === 2 && flag === '--redirect-uri' && chatgptCallback.test(callback);
+  if (mode !== '--chatgpt-only' || (options.length && !hasExactCallback)) {
+    throw Error('Use --chatgpt-only, optionally followed by --redirect-uri and the exact ChatGPT callback URL.');
+  }
   const [client] = await admin('/clients?clientId=healthos-mcp-client');
   const scope = (await admin('/client-scopes')).find((entry) => entry.name === 'offline_access');
   if (client?.clientId !== 'healthos-mcp-client' || !scope) {
     throw Error('Import the NourFrame realm and assistant client first');
   }
   await admin('/clients/' + client.id + '/optional-client-scopes/' + scope.id, 'PUT');
+  if (callback) {
+    const path = '/clients/' + client.id;
+    const current = await admin(path);
+    const redirectUris = current.redirectUris ?? [];
+    if (!redirectUris.includes(callback)) {
+      await admin(path, 'PUT', { redirectUris: [...redirectUris, callback] });
+    }
+    if (!(await admin(path)).redirectUris?.includes(callback)) throw Error('Could not verify the ChatGPT callback.');
+    console.log('ChatGPT callback registered and verified.');
+  }
   console.log('NourFrame ChatGPT client ready.');
   process.exit(0);
 }

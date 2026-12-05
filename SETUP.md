@@ -276,7 +276,14 @@ flutter build apk --debug --dart-define=AUTH_DEV_BYPASS=false \
 
 On an existing Droplet, pull the current checkout and run `docker compose run --rm -T --no-deps identity-setup --chatgpt-only`. This assigns the optional refresh scope to the existing assistant client. In NourFrame, open **Today → profile → Account & privacy** and enable **Allow connected assistants**.
 
-On ChatGPT web, go to **Plugins → + → Add custom MCP server**. Name the plugin **NourFrame**, select your public HTTPS endpoint ending in `/mcp`, and choose OAuth with the pre-registered public client ID `healthos-mcp-client`. Leave the client secret empty. For meal planning, the tools need `plans:read` and `plans:write`. Complete sign-in with the same NourFrame account as on your phone, create the plugin and install it. The registered redirect URI is `https://chatgpt.com/connector_platform_oauth_redirect`. Check the exact callback in ChatGPT if the issuer reports an invalid redirect.
+On ChatGPT web, go to **Plugins → + → Add custom MCP server**. Name the plugin **NourFrame**, select your public HTTPS endpoint ending in `/mcp`, and choose OAuth with the pre-registered public client ID `healthos-mcp-client`. Leave the client secret empty. For meal planning, the tools need `plans:read` and `plans:write`. Complete sign-in with the same NourFrame account as on your phone, create the plugin and install it. The registered redirect URI is `https://chatgpt.com/connector_platform_oauth_redirect`. If Keycloak reports `Invalid parameter: redirect_uri`, copy the exact redirect URI from the ChatGPT plugin’s OAuth settings. Check that the authorization request uses client ID `healthos-mcp-client`. On the Droplet, run the following from the project directory and paste the callback URL when prompted.
+
+```sh
+read -r -p 'ChatGPT redirect URI: ' chatgpt_callback
+docker compose run --rm -T --no-deps identity-setup --chatgpt-only --redirect-uri "$chatgpt_callback"
+```
+
+After **ChatGPT callback registered and verified** appears, start a fresh connection from ChatGPT.
 
 In a new chat, select **@NourFrame** and ask it to read next week’s meal plan. To test a write, ask it to create a draft with one dinner for next week and read it back. Open that week and select the draft in the phone’s Planner. ChatGPT workspace permissions and plan eligibility govern write access. [OpenAI’s custom MCP setup guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
