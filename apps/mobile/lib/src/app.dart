@@ -95,7 +95,7 @@ class AuthGate extends ConsumerWidget {
       data: (value) {
         if (value == null) return const LoginScreen();
         if (Platform.isAndroid && !AuthService.developmentBypass) {
-          return DeviceLockGate(onSignOut: () => _signOut(ref), child: child);
+          return DeviceLockGate(authService: ref.read(authServiceProvider), onSignOut: () => _signOut(ref), child: child);
         }
         return child;
       },
@@ -114,6 +114,9 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   MobileAuthorization? transaction;
   Completer<String?>? authorization;
+  late final Future<bool> savedFingerprint = Platform.isAndroid
+      ? ref.read(authServiceProvider).hasBiometricSignIn()
+      : Future.value(false);
   bool signingIn = false;
   String? error;
 
@@ -142,6 +145,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 Text(message, style: const TextStyle(color: Color(0xffa6302a))),
                 const SizedBox(height: 12),
               ],
+              FutureBuilder<bool>(
+                future: savedFingerprint,
+                builder: (context, snapshot) => snapshot.data == true
+                    ? OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                        onPressed: signingIn ? null : () => _signIn(fingerprint: true),
+                        icon: const Icon(Icons.fingerprint),
+                        label: const Text('Sign in with fingerprint'),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: const Color(0xFF267949), foregroundColor: Colors.white, minimumSize: const Size.fromHeight(56)),
                 onPressed: signingIn ? null : _signIn,
@@ -161,18 +175,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  Future<void> _signIn() async {
+  Future<void> _signIn({bool fingerprint = false}) async {
     setState(() {
       signingIn = true;
       error = null;
     });
     try {
-      final account = await ref.read(authServiceProvider).signIn(
+      final auth = ref.read(authServiceProvider);
+      if (fingerprint) {
+        await auth.signInWithFingerprint();
+        if (mounted) ref.invalidate(sessionProvider);
+        return;
+      }
+      final account = await auth.signIn(
         inApp: Platform.isAndroid ? _openAndroidSignIn : null,
       );
       if (mounted && account != null) ref.invalidate(sessionProvider);
     } catch (_) {
-      if (mounted) setState(() => error = 'Sign-in did not finish. Please try again.');
+      if (mounted) setState(() => error = fingerprint ? 'Fingerprint sign-in did not finish. Try again or sign in with your password.' : 'Sign-in did not finish. Please try again.');
     } finally {
       if (mounted) {
         setState(() {
@@ -422,6 +442,6 @@ Future<void> _signOut(WidgetRef ref) async {
     // The local session can still be cleared while offline.
   }
   await NotificationService.instance.clear();
-  await ref.read(authServiceProvider).signOut();
+  await ref.read(authServiceProvider).signOut(keepFingerprint: Platform.isAndroid);
   ref.invalidate(sessionProvider);
 }

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
+import '../services/auth_service.dart';
+
 class DeviceLockSettings extends InheritedWidget {
   const DeviceLockSettings({
     super.key,
@@ -24,8 +26,10 @@ class DeviceLockGate extends StatefulWidget {
     super.key,
     required this.child,
     required this.onSignOut,
+    required this.authService,
   });
   final Widget child;
+  final AuthService authService;
   final Future<void> Function() onSignOut;
   @override
   State<DeviceLockGate> createState() => _DeviceLockGateState();
@@ -33,7 +37,7 @@ class DeviceLockGate extends StatefulWidget {
 
 class _DeviceLockGateState extends State<DeviceLockGate>
     with WidgetsBindingObserver {
-  static const keyName = 'device_biometric_lock';
+  static const keyName = AuthService.biometricSetting;
   static const storage = FlutterSecureStorage();
   final auth = LocalAuthentication();
   bool? enabled;
@@ -51,11 +55,18 @@ class _DeviceLockGateState extends State<DeviceLockGate>
 
   Future<void> load() async {
     try {
+      final verified = widget.authService.justAuthenticated;
+      widget.authService.justAuthenticated = false;
       final on = await storage.read(key: keyName) == 'yes';
       if (mounted) {
         setState(() {
           enabled = on;
-          locked = on;
+          locked =
+              on &&
+              (!verified ||
+                  background ||
+                  WidgetsBinding.instance.lifecycleState !=
+                      AppLifecycleState.resumed);
         });
       }
     } catch (_) {

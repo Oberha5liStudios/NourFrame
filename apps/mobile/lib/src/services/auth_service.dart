@@ -35,9 +35,34 @@ class AuthService {
     defaultValue: false,
   );
 
+  static const biometricSetting = 'device_biometric_lock';
+  static const _owner = 'biometric_account';
+  static const _savedGrant = 'fingerprint_sign_in';
+  static const _vault = FlutterSecureStorage(
+    aOptions: AndroidOptions.biometric(
+      storageNamespace: 'nourframe_fingerprint',
+      enforceBiometrics: true,
+      requireBiometricsPerOperation: true,
+      resetOnError: false,
+      biometricType: AndroidBiometricType.strongBiometricOnly,
+      biometricPromptTitle: 'Fingerprint sign-in for NourFrame',
+      biometricPromptSubtitle:
+          'Confirm to use your saved sign-in on this phone.',
+      biometricPromptNegativeButton: 'Cancel',
+    ),
+  );
+
   final FlutterAppAuth _appAuth;
   final FlutterSecureStorage _storage;
 
+  Future<void> _tokenWrites = Future.value();
+  Future<T> _serialize<T>(Future<T> Function() work) {
+    final next = _tokenWrites.then((_) => work());
+    _tokenWrites = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
+  }
+
+  bool justAuthenticated = false;
   Future<void>? _closing;
   Future<void> closeLocalDatabase(AppDatabase db) {
     Future<void> close() async {
@@ -84,16 +109,19 @@ class AuthService {
     );
   }
 
-  static bool _hasAccount(String token) {
+  static bool _hasAccount(String token) => _subject(token) != null;
+
+  static String? _subject(String token) {
     try {
       final claims = jsonDecode(
         utf8.decode(base64Url.decode(base64Url.normalize(token.split('.')[1]))),
       );
-      return claims['iss'] == issuer &&
-          claims['sub'] is String &&
-          (claims['sub'] as String).isNotEmpty;
+      final subject = claims['sub'];
+      return claims['iss'] == issuer && subject is String && subject.isNotEmpty
+          ? subject
+          : null;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
@@ -142,21 +170,38 @@ class AuthService {
         ),
       );
     }
+    return _serialize(() async {
+      final previous = await _storage.read(key: _owner);
+      final subject = _subject(response.accessToken ?? '');
+      if (subject == null) throw StateError('Missing account identity.');
+      if (previous != null && previous != jsonEncode([issuer, subject])) {
+        await _storage.delete(key: biometricSetting);
+      }
+      await _forgetGrant();
+      return _storeSession(response);
+    });
+  }
+
+  Future<AuthSession> _storeSession(
+    TokenResponse response, {
+    String? previousRefresh,
+  }) async {
     final accessToken = response.accessToken;
     if (accessToken == null || !_hasAccount(accessToken)) {
       throw StateError(
         'The sign-in service did not return an account identity. Check the realm configuration.',
       );
     }
-    await _storage.write(key: 'access_token', value: accessToken);
-    await _storage.write(key: 'refresh_token', value: response.refreshToken);
+    final refresh = response.refreshToken ?? previousRefresh;
+    await _storage.write(key: 'refresh_token', value: refresh);
     await _storage.write(
       key: 'expires_at',
       value: response.accessTokenExpirationDateTime?.toUtc().toIso8601String(),
     );
+    await _storage.write(key: 'access_token', value: accessToken);
     return AuthSession(
       accessToken: accessToken,
-      refreshToken: response.refreshToken,
+      refreshToken: refresh,
       expiresAt: response.accessTokenExpirationDateTime,
     );
   }
@@ -173,7 +218,9 @@ class AuthService {
     await _storage.delete(key: 'pending_account_erase');
   }
 
-  Future<String?> refresh() async {
+  Future<String?> refresh() => _serialize(_refresh);
+
+  Future<String?> _refresh() async {
     final token = await _storage.read(key: 'refresh_token');
     if (token == null) return null;
     final next = await _appAuth.token(
@@ -203,14 +250,71 @@ class AuthService {
 
   static bool _loopback(String uri) =>
       {'127.0.0.1', 'localhost', '::1'}.contains(Uri.parse(uri).host);
-  Future<void> signOut() async {
-    for (final key in [
-      'access_token',
-      'refresh_token',
-      'expires_at',
-      'device_biometric_lock',
-    ]) {
-      await _storage.delete(key: key);
+
+  Future<bool> hasBiometricSignIn() async =>
+      await _storage.read(key: biometricSetting) == 'yes' &&
+      await _storage.read(key: _owner) != null &&
+      await _vault.containsKey(key: _savedGrant);
+
+  Future<void> _forgetGrant() async {
+    if (await _storage.read(key: _owner) != null) {
+      await _vault.delete(key: _savedGrant);
+      await _storage.delete(key: _owner);
     }
   }
+
+  Future<void> signInWithFingerprint() => _serialize(() async {
+    if (!await hasBiometricSignIn()) throw StateError('Use account sign-in.');
+    final owner = await _storage.read(key: _owner);
+    final token = await _vault.read(key: _savedGrant);
+    if (token == null) throw StateError('Use account sign-in.');
+    final response = await _appAuth.token(
+      TokenRequest(
+        clientId,
+        redirectUrl,
+        issuer: issuer,
+        refreshToken: token,
+        allowInsecureConnections: _loopback(issuer),
+      ),
+    );
+    final subject = _subject(response.accessToken ?? '');
+    if (subject == null || owner != jsonEncode([issuer, subject])) {
+      throw StateError('Use account sign-in.');
+    }
+    await _storeSession(response, previousRefresh: token);
+    await _forgetGrant();
+    justAuthenticated = true;
+  });
+
+  Future<void> signOut({bool keepFingerprint = false}) => _serialize(() async {
+    justAuthenticated = false;
+    try {
+      await _forgetGrant();
+      if (keepFingerprint &&
+          await _storage.read(key: biometricSetting) == 'yes') {
+        final token = await _storage.read(key: 'refresh_token');
+        final subject = _subject(
+          await _storage.read(key: 'access_token') ?? '',
+        );
+        if (token != null && subject != null) {
+          await _storage.write(
+            key: _owner,
+            value: jsonEncode([issuer, subject]),
+          );
+          // A canceled save still signs out. Password sign-in remains available.
+          try {
+            await _vault.write(key: _savedGrant, value: token);
+          } on Exception {
+            await _vault.delete(key: _savedGrant);
+          }
+        }
+      } else if (!keepFingerprint) {
+        await _storage.delete(key: biometricSetting);
+      }
+    } finally {
+      await _storage.delete(key: 'access_token');
+      await _storage.delete(key: 'refresh_token');
+      await _storage.delete(key: 'expires_at');
+    }
+  });
 }
