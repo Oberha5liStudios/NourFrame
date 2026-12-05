@@ -1,0 +1,85 @@
+import 'package:healthos/src/wellness/sync.dart';
+import 'package:healthos/src/health/controller.dart';
+
+import 'dart:convert';
+
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:healthos/src/database/app_database.dart';
+import 'package:healthos/src/providers.dart';
+import 'package:healthos/src/progress/screen.dart';
+import 'package:healthos/src/progress/model.dart';
+
+void main() {
+  test('offline weight edits, replay protection, and daily adherence survive a concurrent pull', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final now = DateTime.now(), day = dayKey(now);
+    await db.progressWeight(now, 82, 'first');
+    final w = (await db.select(db.localWeighIns).get()).single;
+    await db.progressWeight(now, 80, 'corrected', existing: w);
+    await expectLater(
+      db.progressWeight(now, 83, 'stale', existing: w),
+      throwsStateError,
+    );
+    await db.saveTargets({'caloriesKcal': 2200}, 0);
+    await db.saveProgress('set_diary_completeness', day, {'complete': true});
+    await db.mergeProgress({
+      'date': day,
+      'entries': [],
+      'weights': [],
+      'daily': [],
+      'week': {},
+      'month': {},
+      'history': [],
+      'energy': {},
+    });
+    final ws = await db.select(db.localWeighIns).get(),
+        rs = await db.select(db.progressRecords).get(),
+        queue = await db.select(db.syncOutbox).get();
+    final d = ProgressData(ws, rs, calendar(now), queue: queue);
+    expect(ws.single.kilograms, 80);
+    expect(d.weightMean(7), 80);
+    expect(d.daily.single['nutrients']['caloriesKcal'], 0);
+    expect(d.weeklyAdherence.last, 0);
+    expect(jsonDecode(queue.first.payloadJson)['input']['revision'], 0);
+  });
+  testWidgets(
+    'Progress opens, sample charts render and switching back leaves personal records empty',
+    (t) async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            healthSettingsProvider.overrideWith((_) => Stream.value({})),
+            wellnessRowsProvider.overrideWith((_)=>Stream.value([])),
+            healthRowsProvider.overrideWith((_) => Stream.value([])),
+            progressFoodsProvider.overrideWith((_) => Stream.value([])),
+            progressQueueProvider.overrideWith((_) => Stream.value([])),
+            progressRecordsProvider.overrideWith((ref) => Stream.value([])),
+            progressWeightsProvider.overrideWith((ref) => Stream.value([])),
+          ],
+          child: MaterialApp(
+            home: Scaffold(body: ProgressScreen(onProfile: (_) {})),
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump();
+      expect(find.text('Weight Trend'), findsOneWidget);
+      await t.tap(find.text('View sample'));
+      await t.pump();
+      expect(t.takeException(), isNull);
+      expect(find.textContaining('read-only preview'), findsOneWidget);
+      await t.tap(find.text('My progress'));
+      await t.pump();
+      expect(find.text('Log a weigh-in'), findsOneWidget);
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pump();
+    },
+  );
+}

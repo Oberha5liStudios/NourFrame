@@ -1,0 +1,32 @@
+{
+	email {$ACME_EMAIL}
+	admin off
+	default_sni {$API_DOMAIN}
+}
+
+https://{$API_DOMAIN} {
+	tls {
+		issuer acme https://acme-v02.api.letsencrypt.org/directory {
+			profile shortlived
+			disable_tlsalpn_challenge
+		}
+	}
+	encode zstd gzip
+
+	@identity path /realms/* /admin /admin/* /resources/* /.well-known/openid-configuration/* /.well-known/oauth-authorization-server/*
+	handle @identity {
+		reverse_proxy keycloak:8080
+	}
+
+	handle /mcp/ready {
+		rewrite * /ready
+		reverse_proxy mcp:3001
+	}
+	@assistant path /mcp /.well-known/oauth-protected-resource/mcp
+	handle @assistant {
+		reverse_proxy mcp:3001
+	}
+	handle {
+		reverse_proxy api:3000
+	}
+}

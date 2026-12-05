@@ -1,0 +1,31 @@
+{
+  "name": "healthos",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.6.3",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev:api": "pnpm --filter @healthos/api dev",
+    "dev:mcp": "pnpm --filter @healthos/mcp dev",
+    "dev:worker": "pnpm --filter @healthos/worker dev",
+    "progress:storage:init": "node apps/api/dist/init-progress-storage.js",
+    "db:generate": "pnpm --filter @healthos/database db:generate",
+    "db:migrate": "pnpm --filter @healthos/database db:migrate",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm build && pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "@esbuild-kit/core-utils>esbuild": "0.25.12"
+    }
+  }
+}

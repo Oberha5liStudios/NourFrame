@@ -1,0 +1,98 @@
+// Run with the realm administrator's environment on the deployment host.
+import { readFile } from 'node:fs/promises';
+const env = process.env;
+const issuer = new URL(env.KEYCLOAK_ISSUER);
+const realmPath = issuer.pathname.match(/^(.*)\/realms\/([^/]+)\/?$/);
+if (
+  !realmPath ||
+  (issuer.protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(issuer.hostname))
+)
+  throw Error('Use the HTTPS realm issuer or loopback');
+for (const name of [
+  'KEYCLOAK_ADMIN',
+  'KEYCLOAK_ADMIN_PASSWORD',
+  'KEYCLOAK_ERASURE_CLIENT_ID',
+  'KEYCLOAK_ERASURE_CLIENT_SECRET',
+])
+  if (!env[name]) throw Error('Missing ' + name);
+const root = issuer.origin + realmPath[1],
+  realm = root + '/admin/realms/' + realmPath[2];
+const template = JSON.parse(
+  await readFile(new URL('../infrastructure/keycloak/healthos-realm.json', import.meta.url)),
+);
+async function request(url, method = 'GET', data, token) {
+  const form = data instanceof URLSearchParams;
+  const response = await fetch(url, {
+    method,
+    redirect: 'error',
+    signal: AbortSignal.timeout(20000),
+    headers: {
+      ...(token ? { authorization: 'Bearer ' + token } : {}),
+      ...(data ? { 'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json' } : {}),
+    },
+    ...(data ? { body: form ? data : JSON.stringify(data) } : {}),
+  });
+  if (!response.ok) throw Error('Identity configuration failed with HTTP ' + response.status);
+  if (response.status === 204 || response.status === 201) return;
+  const body = await response.text();
+  return body ? JSON.parse(body) : undefined;
+}
+const { access_token } = await request(
+  root + '/realms/master/protocol/openid-connect/token',
+  'POST',
+  new URLSearchParams({
+    grant_type: 'password',
+    client_id: 'admin-cli',
+    username: env.KEYCLOAK_ADMIN,
+    password: env.KEYCLOAK_ADMIN_PASSWORD,
+  }),
+);
+const admin = (path, method = 'GET', data) => request(realm + path, method, data, access_token);
+const clients = async (name) =>
+  (await admin('/clients?clientId=' + encodeURIComponent(name))).find((c) => c.clientId === name);
+const present = new Set((await admin('/client-scopes')).map((s) => s.name));
+for (const scope of template.clientScopes)
+  if (!present.has(scope.name)) await admin('/client-scopes', 'POST', scope);
+const scopes = new Map((await admin('/client-scopes')).map((s) => [s.name, s.id]));
+async function assign(client, required, optional = []) {
+  for (const [type, names] of [
+    ['default-client-scopes', required],
+    ['optional-client-scopes', optional],
+  ])
+    for (const name of names)
+      await admin('/clients/' + client.id + '/' + type + '/' + scopes.get(name), 'PUT');
+}
+const mobile = await clients('healthos-mobile'),
+  assistant = await clients('healthos-mcp-client');
+if (!mobile || !assistant) throw Error('Import the NourFrame realm and clients first');
+await assign(mobile, ['basic', 'profile', 'healthos-api-audience'], ['offline_access']);
+await assign(assistant, ['basic', 'profile', 'healthos-api-audience']);
+if (!assistant.consentRequired)
+  await admin('/clients/' + assistant.id, 'PUT', { ...assistant, consentRequired: true });
+const id = env.KEYCLOAK_ERASURE_CLIENT_ID;
+if (['healthos-mobile', 'healthos-mcp-client', 'healthos-api', 'realm-management'].includes(id))
+  throw Error('Choose a separate erasure client ID');
+let client = await clients(id);
+if (client && (!client.serviceAccountsEnabled || client.publicClient))
+  throw Error('Erasure client ID already belongs to another client type');
+const config = {
+  clientId: id,
+  protocol: 'openid-connect',
+  clientAuthenticatorType: 'client-secret',
+  publicClient: false,
+  standardFlowEnabled: false,
+  directAccessGrantsEnabled: false,
+  serviceAccountsEnabled: true,
+  fullScopeAllowed: false,
+  secret: env.KEYCLOAK_ERASURE_CLIENT_SECRET,
+};
+if (client) await admin('/clients/' + client.id, 'PUT', { ...client, ...config });
+else await admin('/clients', 'POST', config);
+client = await clients(id);
+await assign(client, ['basic', 'roles']);
+const management = await clients('realm-management'),
+  role = await admin('/clients/' + management.id + '/roles/manage-users');
+const service = await admin('/clients/' + client.id + '/service-account-user');
+await admin('/users/' + service.id + '/role-mappings/clients/' + management.id, 'POST', [role]);
+await admin('/clients/' + client.id + '/scope-mappings/clients/' + management.id, 'POST', [role]);
+console.log('Configured mobile identity, assistant consent and the dedicated erasure client.');

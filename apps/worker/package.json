@@ -1,0 +1,21 @@
+{
+  "name": "@healthos/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx watch src/worker.ts",
+    "start": "node dist/worker.js",
+    "test": "pnpm build && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "bullmq": "6.7.12",
+    "ioredis": "6.1.1",
+    "tsx": "4.23.15",
+    "postgres": "3.4.7",
+    "jose": "6.2.19"
+  }
+}
