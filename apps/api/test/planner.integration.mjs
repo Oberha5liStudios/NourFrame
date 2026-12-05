@@ -129,7 +129,12 @@ test('planner transactions, revisions, household groceries and consumed history 
     assert.equal(x.revision, y.revision);
     assert.equal(x.document.items[0].purchased, true);
     await assert.rejects(command('mark_grocery_item_purchased', { ...toggle, mutationId: id() }), /changed/);
-    assert.equal((await health.getFoodDiary(a, date, date)).length, 0);
+    const sharedClient = 'nourframe-chatgpt-' + id();
+    const chatA = { ...a, clientId: sharedClient }, chatB = { ...b, clientId: sharedClient };
+    assert.equal((await command('get_weekly_meal_plan', week, chatA)).meals.length, 2);
+    assert.equal((await command('get_weekly_meal_plan', week, chatB)).meals.length, 0);
+    assert.equal((await health.getFoodDiary(chatA, date, date)).length, 0);
+    assert.equal((await health.getFoodDiary(chatB, date, date)).length, 0);
     const [c1, c2] = await Promise.all([
       health.consumePlannedMeal(a, consumption),
       health.consumePlannedMeal(a, consumption),

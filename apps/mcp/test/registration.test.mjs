@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRegistrationServer } from '../chatgpt-registration.mjs';
+
+async function listen(server, t) {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  return 'http://127.0.0.1:' + server.address().port;
+}
+
+test('ChatGPT registration pins callbacks, limits grants and withholds registration credentials', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'nourframe-registration-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const file = join(dir, 'window.json');
+  const calls = [];
+  const identity = await listen(createServer(async (req, res) => {
+    assert.equal(req.url, '/clients-registrations/default');
+    assert.equal(req.headers.authorization, 'Bearer synthetic-window');
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const client = JSON.parse(Buffer.concat(chunks).toString());
+    calls.push(client);
+    res.writeHead(201, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ clientId: client.clientId, secret: 'synthetic-secret', registrationAccessToken: 'private' }));
+  }), t);
+  const host = await listen(createRegistrationServer(file, identity), t);
+  const register = body => fetch(host + '/realms/healthos/clients-registrations/openid-connect', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const redirect_uris = ['https://chatgpt.com/connector/oauth/synthetic'];
+  assert.equal((await register({ redirect_uris })).status, 503);
+  for (const metadata of [
+    { redirect_uris: ['https://example.test/callback'] },
+    { redirect_uris: ['https://chatgpt.com/connector/oauth/../example'] },
+    { redirect_uris, grant_types: ['authorization_code', 'client_credentials'] },
+    { redirect_uris, scope: 'realm-management' },
+  ]) assert.equal((await register(metadata)).status, 400);
+  assert.equal(calls.length, 0);
+  await writeFile(file, JSON.stringify({ token: 'synthetic-window', expiresAt: Date.now() + 10000 }));
+  const response = await register({ redirect_uris, scope: 'plans:read plans:write', serviceAccountsEnabled: true });
+  assert.equal(response.status, 201);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const client = await response.json();
+  assert.equal(client.client_secret, 'synthetic-secret');
+  assert.equal(client.token_endpoint_auth_method, 'client_secret_basic');
+  assert.equal(client.registration_access_token, undefined);
+  assert.ok(!JSON.stringify(client).includes('private'));
+  assert.deepEqual(calls[0].redirectUris, redirect_uris);
+  assert.equal(calls[0].attributes['pkce.code.challenge.method'], 'S256');
+  assert.equal(calls[0].consentRequired, true);
+  assert.equal(calls[0].fullScopeAllowed, false);
+  assert.equal(calls[0].serviceAccountsEnabled, false);
+  assert.ok(!calls[0].defaultClientScopes.includes('plans:write'));
+  const second = await (await register({ redirect_uris, token_endpoint_auth_method: 'none' })).json();
+  assert.notEqual(second.client_id, client.client_id);
+  assert.equal(second.client_secret, undefined);
+  await writeFile(file, JSON.stringify({ token: 'synthetic-window', expiresAt: Date.now() - 1 }));
+  assert.equal((await register({ redirect_uris })).status, 503);
+  assert.equal(calls.length, 2);
+});

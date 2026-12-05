@@ -274,18 +274,20 @@ flutter build apk --debug --dart-define=AUTH_DEV_BYPASS=false \
 
 ### Connect ChatGPT to the meal planner
 
-On an existing Droplet, pull the current checkout and run `docker compose run --rm -T --no-deps identity-setup --chatgpt-only`. This assigns the optional refresh scope to the existing assistant client. In NourFrame, open **Today → profile → Account & privacy** and enable **Allow connected assistants**.
-
-On ChatGPT web, go to **Plugins → + → Add custom MCP server**. Name the plugin **NourFrame**, select your public HTTPS endpoint ending in `/mcp`, and choose OAuth with the pre-registered public client ID `healthos-mcp-client`. Leave the client secret empty. For meal planning, the tools need `plans:read` and `plans:write`. Complete sign-in with the same NourFrame account as on your phone, create the plugin and install it. The registered redirect URI is `https://chatgpt.com/connector_platform_oauth_redirect`. If Keycloak reports `Invalid parameter: redirect_uri`, copy the exact redirect URI from the ChatGPT plugin’s OAuth settings. Check that the authorization request uses client ID `healthos-mcp-client`. On the Droplet, run the following from the project directory and paste the callback URL when prompted.
+The server operator runs this once when creating a shared ChatGPT plugin. From the deployed checkout on the Droplet:
 
 ```sh
-read -r -p 'ChatGPT redirect URI: ' chatgpt_callback
-docker compose run --rm -T --no-deps identity-setup --chatgpt-only --redirect-uri "$chatgpt_callback"
+git pull --ff-only
+./scripts/enable-chatgpt.sh
 ```
 
-After **ChatGPT callback registered and verified** appears, start a fresh connection from ChatGPT.
+The command keeps the current Keycloak version, restarts the registration service and Caddy, then checks the public discovery endpoints. It opens a one-hour window for up to five ChatGPT client registrations. Run it again if the window expires before setup finishes. Existing registered plugins can still sign in and refresh after the window closes. Each registration gets a separate client ID bound to the exact approved ChatGPT callback URLs, with PKCE and user consent required. The operator's credentials stay in the identity setup container.
 
-In a new chat, select **@NourFrame** and ask it to read next week’s meal plan. To test a write, ask it to create a draft with one dinner for next week and read it back. Open that week and select the draft in the phone’s Planner. ChatGPT workspace permissions and plan eligibility govern write access. [OpenAI’s custom MCP setup guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+In ChatGPT on the web, open **Plugins → + → Add custom MCP server**, enter **NourFrame** and the public HTTPS URL ending in `/mcp`. Choose **OAuth** and **Auto-discover**. Select **Dynamic client registration** if offered a choice and leave the client ID and secret blank. For meal planning, request `plans:read` and `plans:write`. Use a fresh draft if the existing draft keeps its manually registered credentials. Complete sign-in and test the draft. A successful first registration appears as `registration 201` in the IP deployment's Caddy stage logs.
+
+Publish the tested plugin to your ChatGPT workspace if your account has permission. Members with access can then select **NourFrame → Connect** without entering the server URL or OAuth settings. For people outside that workspace, public distribution requires a separate submission and approval. [ChatGPT custom MCP setup and workspace publishing](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [OpenAI plugin submission](https://developers.openai.com/plugins/deploy/submission)
+
+Each person needs a NourFrame account. In the Android app, enable **Today → profile → Account & privacy → Allow connected assistants**. In ChatGPT, connect with the same account and approve the requested access. In a new chat, select **@NourFrame** and ask it to read next week’s meal plan. To test a write, ask for a draft with one dinner, then open that week in the phone’s Planner. Workspace permissions and plan eligibility govern write access.
 
 ### Rollback
 
