@@ -1,5 +1,6 @@
 // Run with the realm administrator's environment on the deployment host.
 import { readFile } from 'node:fs/promises';
+import { json } from 'node:stream/consumers';
 const env = process.env;
 const issuer = new URL(env.KEYCLOAK_ISSUER);
 const realmPath = issuer.pathname.match(/^(.*)\/realms\/([^/]+)\/?$/);
@@ -32,7 +33,11 @@ async function request(url, method = 'GET', data, token) {
     },
     ...(data ? { body: form ? data : JSON.stringify(data) } : {}),
   });
-  if (!response.ok) throw Error('Identity configuration failed with HTTP ' + response.status);
+  if (!response.ok) {
+    const error = Error('Identity configuration failed with HTTP ' + response.status);
+    error.status = response.status;
+    throw error;
+  }
   if (response.status === 204 || response.status === 201) return;
   const body = await response.text();
   return body ? JSON.parse(body) : undefined;
@@ -96,3 +101,19 @@ const service = await admin('/clients/' + client.id + '/service-account-user');
 await admin('/users/' + service.id + '/role-mappings/clients/' + management.id, 'POST', [role]);
 await admin('/clients/' + client.id + '/scope-mappings/clients/' + management.id, 'POST', [role]);
 console.log('Configured mobile identity, assistant consent and the dedicated erasure client.');
+
+if (process.argv.includes('--create-mobile-user')) {
+  const { email, password } = await json(process.stdin);
+  if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password)
+    throw Error('Enter an email and password for the mobile account.');
+  try {
+    await admin('/users', 'POST', {
+      username: email, email, enabled: true,
+      credentials: [{ type: 'password', value: password, temporary: false }],
+    });
+    console.log('NourFrame login ready.');
+  } catch (error) {
+    if (error.status === 409) throw Error('That email or username already exists. Its password was preserved.');
+    throw error;
+  }
+}
