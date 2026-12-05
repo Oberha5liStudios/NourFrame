@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../database/app_database.dart' show eraseAccountFiles, AppDatabase;
 
 import 'notification_service.dart';
+import 'mobile_authorization.dart';
 
 import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -96,25 +97,51 @@ class AuthService {
     }
   }
 
-  Future<AuthSession> signIn() async {
-    final response = await _appAuth.authorizeAndExchangeCode(
-      AuthorizationTokenRequest(
+  Future<AuthSession?> signIn({
+    Future<String?> Function(MobileAuthorization)? inApp,
+  }) async {
+    const scopes = [
+      'openid',
+      'profile',
+      'offline_access',
+      'health:read',
+      'health:write',
+      'plans:read',
+      'plans:write',
+    ];
+    final TokenResponse response;
+    if (inApp != null) {
+      final transaction = MobileAuthorization(
+        Uri.parse(issuer),
         clientId,
-        redirectUrl,
-        issuer: issuer,
-        scopes: const [
-          'openid',
-          'profile',
-          'offline_access',
-          'health:read',
-          'health:write',
-          'plans:read',
-          'plans:write',
-        ],
-        promptValues: const ['login'],
-        allowInsecureConnections: _loopback(issuer),
-      ),
-    );
+        Uri.parse(redirectUrl),
+        scopes,
+      );
+      final code = await inApp(transaction);
+      if (code == null) return null;
+      response = await _appAuth.token(
+        TokenRequest(
+          clientId,
+          redirectUrl,
+          issuer: issuer,
+          authorizationCode: code,
+          codeVerifier: transaction.verifier,
+          nonce: transaction.nonce,
+          allowInsecureConnections: _loopback(issuer),
+        ),
+      );
+    } else {
+      response = await _appAuth.authorizeAndExchangeCode(
+        AuthorizationTokenRequest(
+          clientId,
+          redirectUrl,
+          issuer: issuer,
+          scopes: scopes,
+          promptValues: const ['login'],
+          allowInsecureConnections: _loopback(issuer),
+        ),
+      );
+    }
     final accessToken = response.accessToken;
     if (accessToken == null || !_hasAccount(accessToken)) {
       throw StateError(
@@ -177,7 +204,12 @@ class AuthService {
   static bool _loopback(String uri) =>
       {'127.0.0.1', 'localhost', '::1'}.contains(Uri.parse(uri).host);
   Future<void> signOut() async {
-    for (final key in ['access_token', 'refresh_token', 'expires_at']) {
+    for (final key in [
+      'access_token',
+      'refresh_token',
+      'expires_at',
+      'device_biometric_lock',
+    ]) {
       await _storage.delete(key: key);
     }
   }

@@ -232,7 +232,9 @@ curl --fail "https://$MCP_DOMAIN/ready"
 
 For an interactive first install, `python3 scripts/setup-mobile-login.py` runs the identity setup in a Node container and creates a personal mobile account in the imported realm. Run it after the HTTPS endpoint is ready. Enter the mobile password at its hidden console prompt. Existing accounts keep their passwords.
 
-For an existing installation, run `docker compose run --rm -T --no-deps identity-setup --sign-in-page-only` after pulling the update to apply the NourFrame sign-in branding and make first and last names optional for mobile sign-in. On Android, install the updated APK over the current app. Close any old sign-in tab and tap **Sign in securely** to start a fresh browser session. Successful sign-in returns you to NourFrame automatically.
+For an existing installation, run `docker compose run --rm -T --no-deps identity-setup --sign-in-page-only` after pulling the update to apply the NourFrame sign-in branding and make first and last names optional for mobile sign-in. On Android, install the updated APK over your existing copy to keep your session. On a fresh install or after signing out, tap **Sign in securely**. Your server’s NourFrame sign-in form opens inside the app.
+
+To enable fingerprint unlock, open the profile icon on **Today**, choose **Account & privacy**, and turn on **Biometric unlock**. Confirm using a fingerprint or another biometric enrolled on the phone. NourFrame then locks when you leave the app or restart it. Signing out clears this preference. An existing working server needs no update for these Android features.
 
 The deployment provisions database roles, migrates PostgreSQL, initializes the private bucket and waits for service readiness. Subsequent deployments take an encrypted backup before migration. Release tags must be unique. The operator command configures existing realms as well as fresh imports. Run it again after changing the erasure client secret. Check both public policy pages, sign in with PKCE, and exercise an export using the production configuration.
 

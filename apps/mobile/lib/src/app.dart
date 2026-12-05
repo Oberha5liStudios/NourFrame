@@ -1,3 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'services/auth_service.dart';
+import 'account/android_sign_in.dart';
+import 'account/device_lock.dart';
+import 'services/mobile_authorization.dart';
 import 'account/screen.dart';
 import 'services/api_service.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,7 +17,6 @@ import 'wellness/trends.dart';
 import 'health/screen.dart';
 import 'health/data.dart';
 import 'health/controller.dart';
-import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -85,7 +92,13 @@ class AuthGate extends ConsumerWidget {
     return session.when(
       loading: () => const Material(color: Colors.white, child: Center(child: CircularProgressIndicator(color: Color(0xff28854b)))),
       error: (error, _) => LoginScreen(error: error.toString()),
-      data: (value) => value == null ? const LoginScreen() : child,
+      data: (value) {
+        if (value == null) return const LoginScreen();
+        if (Platform.isAndroid && !AuthService.developmentBypass) {
+          return DeviceLockGate(onSignOut: () => _signOut(ref), child: child);
+        }
+        return child;
+      },
     );
   }
 }
@@ -99,11 +112,16 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  MobileAuthorization? transaction;
+  Completer<String?>? authorization;
   bool signingIn = false;
   String? error;
 
   @override
   Widget build(BuildContext context) {
+    if (transaction != null && authorization != null) {
+      return AndroidSignIn(transaction: transaction!, result: authorization!);
+    }
     final message = widget.error ?? error;
     return Material(
       color: Colors.white,
@@ -135,7 +153,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 if(!await launchUrl(url,mode:LaunchMode.externalApplication) && mounted)setState(()=>error='Could not open the privacy policy.');
               },child:const Text('Privacy policy'))),
               const SizedBox(height: 12),
-              const Text('Your browser will open for sign-in, then bring you back to NourFrame.', style: TextStyle(color: Color(0xff53655a))),
+              if (!Platform.isAndroid) const Text('Your browser will open for sign-in, then bring you back to NourFrame.', style: TextStyle(color: Color(0xff53655a))),
             ],
           ),
         ),
@@ -144,15 +162,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _signIn() async {
-    setState(() { signingIn = true; error = null; });
+    setState(() {
+      signingIn = true;
+      error = null;
+    });
     try {
-      await ref.read(authServiceProvider).signIn();
-      ref.invalidate(sessionProvider);
-    } catch (exception) {
-      if (mounted) setState(() => error = exception.toString());
+      final account = await ref.read(authServiceProvider).signIn(
+        inApp: Platform.isAndroid ? _openAndroidSignIn : null,
+      );
+      if (mounted && account != null) ref.invalidate(sessionProvider);
+    } catch (_) {
+      if (mounted) setState(() => error = 'Sign-in did not finish. Please try again.');
     } finally {
-      if (mounted) setState(() => signingIn = false);
+      if (mounted) {
+        setState(() {
+          signingIn = false;
+          transaction = null;
+          authorization = null;
+        });
+      }
     }
+  }
+
+  Future<String?> _openAndroidSignIn(MobileAuthorization request) {
+    final result = Completer<String?>();
+    setState(() {
+      transaction = request;
+      authorization = result;
+    });
+    return result.future.whenComplete(AndroidSignIn.clearCookies);
   }
 }
 
@@ -367,11 +405,7 @@ void _showSettings(BuildContext context, WidgetRef ref) {
           ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Meal reminders'), subtitle: const Text('Scheduled locally after plan sync'), onTap: (){Navigator.pop(context);_router.go('/planner?settings=reminders&tap=${DateTime.now().microsecondsSinceEpoch}');}),
           ListTile(leading: const Icon(Icons.privacy_tip_outlined), title:const Text('Account & privacy'), onTap:(){Navigator.pop(context);_router.push('/account');}),
           ListTile(leading: const Icon(Icons.logout_rounded), title: const Text('Sign out'), onTap: () async {
-            await ref.read(recorderProvider).pause();
-            try{await ref.read(planPushProvider).unregister();}catch(_){}
-            await NotificationService.instance.clear();
-            await ref.read(authServiceProvider).signOut();
-            ref.invalidate(sessionProvider);
+            await _signOut(ref);
             if (context.mounted) Navigator.pop(context);
           }),
         ]),
@@ -380,3 +414,14 @@ void _showSettings(BuildContext context, WidgetRef ref) {
   );
 }
 
+Future<void> _signOut(WidgetRef ref) async {
+  await ref.read(recorderProvider).pause();
+  try {
+    await ref.read(planPushProvider).unregister();
+  } catch (_) {
+    // The local session can still be cleared while offline.
+  }
+  await NotificationService.instance.clear();
+  await ref.read(authServiceProvider).signOut();
+  ref.invalidate(sessionProvider);
+}
