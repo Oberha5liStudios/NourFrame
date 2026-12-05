@@ -1,0 +1,232 @@
+name: healthos
+x-app-environment: &app-environment
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DATABASE_URL: ${APP_DATABASE_URL:?Set restricted application DB URL}
+  REDIS_URL: ${REDIS_URL}
+  KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER}
+  KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE}
+  MCP_RESOURCE_URL: ${MCP_RESOURCE_URL}
+  CORS_ORIGINS: ${CORS_ORIGINS}
+services:
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+      MCP_DOMAIN: ${MCP_DOMAIN}
+      AUTH_DOMAIN: ${AUTH_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ${CADDY_CONFIG_FILE:-./infrastructure/caddy/Caddyfile}:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+    depends_on: [api, mcp, keycloak]
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/node.Dockerfile
+      args: { APP: api }
+    command: ["node", "apps/api/dist/server.js"]
+    restart: unless-stopped
+    image: nourframe-api:${RELEASE_TAG:-local}
+    environment:
+      <<: *app-environment
+      S3_ENDPOINT: ${S3_ENDPOINT}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      USDA_API_KEY: ${USDA_API_KEY:-}
+      AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-90}
+      PRIVACY_CONTACT_EMAIL: ${PRIVACY_CONTACT_EMAIL:?Set privacy contact}
+      KEYCLOAK_ERASURE_CLIENT_ID: ${KEYCLOAK_ERASURE_CLIENT_ID:?Set erasure client}
+      KEYCLOAK_ERASURE_CLIENT_SECRET: ${KEYCLOAK_ERASURE_CLIENT_SECRET:?Set erasure secret}
+      HEVY_ENCRYPTION_KEY: ${HEVY_ENCRYPTION_KEY:-}
+      HEVY_CLIENT_ID: ${HEVY_CLIENT_ID:-}
+      HEVY_CLIENT_SECRET: ${HEVY_CLIENT_SECRET:-}
+      HEVY_REDIRECT_URI: ${HEVY_REDIRECT_URI:-https://${API_DOMAIN}/v1/activity/hevy/callback}
+    networks: [edge, data]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>{if(!r.ok)process.exit(1)})"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy: { resources: { limits: { memory: 512M } } }
+
+  migrate:
+    image: nourframe-api:${RELEASE_TAG:-local}
+    profiles: ["maintenance"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    command: ["node","packages/database/dist/migrate.js"]
+    networks: [data]
+
+  mcp:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/node.Dockerfile
+      args: { APP: mcp }
+    command: ["node", "apps/mcp/dist/server.js"]
+    restart: unless-stopped
+    image: nourframe-mcp:${RELEASE_TAG:-local}
+    environment:
+      <<: *app-environment
+      USDA_API_KEY: ${USDA_API_KEY:-}
+    networks: [edge, data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/ready').then(r=>{if(!r.ok)process.exit(1)})"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy: { resources: { limits: { memory: 512M } } }
+
+  worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/node.Dockerfile
+      args: { APP: worker }
+    command: ["node", "apps/worker/dist/worker.js"]
+    restart: unless-stopped
+    image: nourframe-worker:${RELEASE_TAG:-local}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${APP_DATABASE_URL:?Set restricted application DB URL}
+      REDIS_URL: ${REDIS_URL}
+      FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
+      APNS_PRIVATE_KEY: ${APNS_PRIVATE_KEY:-}
+      APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+      APNS_KEY_ID: ${APNS_KEY_ID:-}
+      APNS_TOPIC: ${APNS_TOPIC:-com.healthos.healthos}
+      APNS_SANDBOX: ${APNS_SANDBOX:-false}
+    networks: [edge, data]
+    depends_on:
+      redis: { condition: service_healthy }
+    deploy: { resources: { limits: { memory: 384M } } }
+
+  postgres:
+    image: postgres:18.1-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      NOURFRAME_RUNTIME_PASSWORD: ${NOURFRAME_RUNTIME_PASSWORD:?Set app DB password}
+      NOURFRAME_IDENTITY_PASSWORD: ${NOURFRAME_IDENTITY_PASSWORD:?Set identity DB password}
+    volumes: ["postgres-data:/var/lib/postgresql"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    deploy: { resources: { limits: { memory: 1G } } }
+
+  redis:
+    image: redis:8.4.0-bookworm
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redis-data:/data"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    deploy: { resources: { limits: { memory: 384M } } }
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.5.2
+    restart: unless-stopped
+    command: ["start", "--import-realm", "--health-enabled=true", "--proxy-headers=xforwarded", "--http-enabled=true", "--hostname=https://${AUTH_DOMAIN}"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      KC_DB_USERNAME: nourframe_identity
+      KC_DB_PASSWORD: ${NOURFRAME_IDENTITY_PASSWORD:?Set identity DB password}
+      KC_DB_SCHEMA: keycloak
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3; head -n1 <&3 | grep -q '200'"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    volumes:
+      - ./infrastructure/keycloak/healthos-realm.json:/opt/keycloak/data/import/healthos-realm.json:ro
+    networks: [edge, data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    deploy: { resources: { limits: { memory: 1G } } }
+
+  minio:
+    build:
+      context: .
+      dockerfile: infrastructure/object-storage/Dockerfile
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes: ["minio-data:/data"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    deploy: { resources: { limits: { memory: 768M } } }
+
+  backup:
+    build:
+      context: .
+      dockerfile: infrastructure/backups/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT}
+      RCLONE_CONFIG: /run/nourframe/rclone.conf
+      RCLONE_REMOTE: ${RCLONE_REMOTE:-}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_OBJECT_SOURCE: archive:${S3_BUCKET}
+      RCLONE_CONFIG_ARCHIVE_TYPE: s3
+      RCLONE_CONFIG_ARCHIVE_PROVIDER: Minio
+      RCLONE_CONFIG_ARCHIVE_ENDPOINT: ${S3_ENDPOINT}
+      RCLONE_CONFIG_ARCHIVE_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      RCLONE_CONFIG_ARCHIVE_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    volumes: ["backup-data:/backups", "${RCLONE_CONFIG_FILE:-/dev/null}:/run/nourframe/rclone.conf:ro"]
+    networks: [edge, data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -type f -name 'nourframe-*.tar.age' -mmin -2880 | grep -q ."]
+      start_interval: 5s
+      interval: 1h
+      timeout: 10s
+      retries: 3
+      start_period: 5m
+    deploy: { resources: { limits: { memory: 512M } } }
+
+networks:
+  edge:
+  data:
+    internal: true
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  caddy-data:
+  caddy-config:
+  backup-data:
+

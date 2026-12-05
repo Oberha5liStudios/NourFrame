@@ -1,0 +1,35 @@
+# NourFrame Phase 4 — Progress and coaching
+
+## Try it on Android
+
+Install the debug APK over the previous NourFrame preview. Open **Progress → View sample** for eight weeks of illustrative data. **My progress** returns to your records. The sample runs in memory and works offline. [Android preview APK](../apps/mobile/build/app/outputs/flutter-apk/NourFrame-Phase-4.apk) · [Progress screenshot](screenshots/phase-4-progress.png) · [Design reference](https://chatgpt.com/s/m_6b13ae93d4188191a0cdc5673b61f123)
+
+- Tap **Current Weight → Log weight** to choose the date, time and unit and add a note. Tap a historical measurement to correct it. The bin asks for confirmation before deletion. The chart supports individual readings, weekly averages and 7- or 14-day smoothing. Tap the range to change its length or the date caption to change its end date.
+- Open **Measurements** for a body composition or circumference record. DEXA lean soft tissue, fat-free mass, bone mineral content, skeletal muscle and measured RMR have separate fields. The composition chart uses values from one measurement and can derive fat mass from that same record’s percentage and weight.
+- In **Photos & reports**, pick a date and a JPEG, PNG or original PDF up to 12 MiB. Choose two photo dates to compare them. To link a PDF, select it under **Original report** when saving a composition measurement. Files stay in the account’s local store while offline. A synced file can be retrieved on another signed-in device. Opening a PDF uses the device’s installed viewer.
+- Use **Diary completeness** to mark a day complete and optionally choose its training or rest target. Open **Weekly check-ins** to record the week’s workouts, average daily steps, strength, hunger, sleep, energy, recovery and notes. Sync adds a snapshot of recorded nutrition and weight for the seven days ending on the selected date.
+- **Goals & coaching** holds personal goals, expenditure estimates, target history, coaching reviews and pending suggestions. Set a calorie target in Nutrition before proposing a change. Approve or decline a pending proposal while connected. Approval updates the daily calorie target and preserves its other nutrient targets.
+
+## Calculations and data coverage
+
+Measurements retain timestamps and kilograms. Smoothed weights give each measured local calendar day equal weight. Weekly change compares the latest and preceding seven-day means. The 30-day rate is a least-squares slope across measured days. Only measured dates contribute to the weight averages. Workout consistency uses the latest reported workout counts in the last seven days. Activity integrations belong to Phase 5.
+
+Calorie adherence is the share of assessable complete days within 10% of that day’s effective calorie target. Protein adherence is the share meeting their protein target. A missing nutrient remains unknown. An explicitly complete, empty diary counts as zero. The service sums consumed snapshots and excludes voided entries and future intake. Weekly and monthly summaries include nutrient averages, planned and logged counts and the source of entries where known. Historical targets start with the first recorded revision or the Phase 4 migration date for an existing target.
+
+The initial expenditure estimate multiplies a supplied measured RMR, or a separately supplied predicted BMR, by the selected activity factor. The adaptive estimate uses the previous 28 completed calendar days. It requires at least 24 complete days with known calories and three measured days in each of the first and last seven-day windows. It subtracts the change in mean weight, in kilograms per day, multiplied by 7,700 from mean recorded daily calories. The interval uses the average observation dates. Estimates outside 1,000–6,500 kcal/day fall back to the initial estimate when available. The screen reports the basis and data coverage. Short-term changes in water and incomplete intake records limit this estimate. [Energy balance and its components](https://ajcn.nutrition.org/article/S0002-9165%2823%2902757-0/fulltext)
+
+Automatic suggestions require adult eligibility, sufficient intake and weight data, and a current calorie target. The app caps the selected weekly rate at 0.45 kg and automatic suggestions at 0.5% of measured weight per week. A suggestion changes the current target by at most 100 kcal/day and observes a floor of 1,500 kcal or the resting baseline, whichever is higher. Low energy or recovery, high hunger, declining performance, missed workouts or a substantial drop in reported steps can suppress a suggested reduction. These are conservative product rules for a wellness preview. The adult eligibility prompt excludes pregnancy and breastfeeding. [NIDDK Body Weight Planner](https://www.niddk.nih.gov/health-information/weight-management/body-weight-planner)
+
+## Sync, storage and verification
+
+Progress reads and writes use `POST /v1/progress/<operation>`. REST and MCP share validation, account-scoped queries, revision checks and idempotent writes. The mobile client alone can set a progress goal, mark diary completeness or decide a target proposal. Approval compares both proposal and target revisions in a transaction. Weekly and monthly aggregates, coaching history and chart data are available through MCP. Private file bytes use the authenticated `PUT` and `GET /v1/progress/files/:id` routes. Setup includes the private bucket initializer and connection settings. [Setup guide](../SETUP.md)
+
+| Check | Result |
+| --- | --- |
+| Android | Installed the debug-signed APK on an API 37 emulator. On a second emulator, an in-place Phase 3 to Phase 4 update retained the earlier offline weigh-in. Switched between personal and sample views, recorded a metric weigh-in without an API connection and synced it to PostgreSQL after reconnecting. Imported a PDF and photo through the Android document picker. |
+| Mobile regression checks | Flutter analysis and seven tests passed, including an offline mutation racing a pull, migration from older local data and switching out of the sample. An unsigned iOS device build succeeded. |
+| Services | TypeScript compilation and type checks, domain and worker tests, and all three PostgreSQL integration suites passed. Tests covered same-day weights, unknown calories, planned intake, owner isolation, proposal approval and historical targets. |
+| Files | Tested a PDF upload, retry, authenticated download, cross-account denial and report linking against the project’s pinned MinIO source release. Direct anonymous retrieval returned HTTP 403. The initializer rejected a bucket with a resource policy. |
+| MCP | An SDK client saved a coaching review and read it through MCP and REST. The review retained assistant attribution. Personal target approval was absent from the assistant’s tools. |
+
+Android hardware, real-account sign-in and iOS runtime behavior still need device testing. The Android preview uses development authentication. The shared backend is required for expenditure recalculation, approval and cross-device sync. Live wearable data and production deployment are later phases.
