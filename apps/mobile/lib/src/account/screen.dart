@@ -11,6 +11,8 @@ import '../providers.dart';
 import '../services/auth_service.dart';
 import '../wellness/routine.dart' show Panel, heading, ask;
 
+import 'device_lock.dart';
+
 class AccountPage extends ConsumerStatefulWidget {
   const AccountPage({super.key});
   @override
@@ -204,6 +206,25 @@ class _AccountPageState extends ConsumerState<AccountPage> {
         ]),
         Panel([
           heading('Account'),
+          if (DeviceLockSettings.of(context) case final lock?)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Biometric unlock'),
+              subtitle: const Text(
+                'Use your fingerprint or enrolled biometric when you return to NourFrame.',
+              ),
+              value: lock.enabled,
+              onChanged: busy
+                  ? null
+                  : (on) => act(() async {
+                      final ok = await lock.change(on);
+                      if (mounted && !ok) {
+                        setState(
+                          () => message = 'Check that a biometric is enrolled in Android Settings and try again.',
+                        );
+                      }
+                    }),
+            ),
           if (!AuthService.developmentBypass)
             ListTile(
               contentPadding: EdgeInsets.zero,
