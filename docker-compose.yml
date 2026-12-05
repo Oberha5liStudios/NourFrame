@@ -217,6 +217,21 @@ services:
       start_period: 5m
     deploy: { resources: { limits: { memory: 512M } } }
 
+  identity-setup:
+    profiles: ["maintenance"]
+    image: node:24-bookworm-slim
+    entrypoint: ["node", "/work/scripts/configure-keycloak.mjs"]
+    environment:
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KEYCLOAK_ERASURE_CLIENT_ID: ${KEYCLOAK_ERASURE_CLIENT_ID}
+      KEYCLOAK_ERASURE_CLIENT_SECRET: ${KEYCLOAK_ERASURE_CLIENT_SECRET}
+    volumes:
+      - ./scripts/configure-keycloak.mjs:/work/scripts/configure-keycloak.mjs:ro
+      - ./infrastructure/keycloak/healthos-realm.json:/work/infrastructure/keycloak/healthos-realm.json:ro
+    networks: [edge]
+
   storage-access:
     profiles: ["maintenance"]
     build:

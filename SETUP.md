@@ -230,6 +230,8 @@ curl --fail "https://$API_DOMAIN/ready"
 curl --fail "https://$MCP_DOMAIN/ready"
 ```
 
+For an interactive first install, `python3 scripts/setup-mobile-login.py` runs the identity setup in a Node container and creates a personal mobile account in the imported realm. Run it after the HTTPS endpoint is ready. Enter the mobile password at its hidden console prompt. Existing accounts keep their passwords.
+
 The deployment provisions database roles, migrates PostgreSQL, initializes the private bucket and waits for service readiness. Subsequent deployments take an encrypted backup before migration. Release tags must be unique. The operator command configures existing realms as well as fresh imports. Run it again after changing the erasure client secret. Check both public policy pages, sign in with PKCE, and exercise an export using the production configuration.
 
 ### Use a public IPv4 address
