@@ -53,6 +53,27 @@ const { access_token } = await request(
   }),
 );
 const admin = (path, method = 'GET', data) => request(realm + path, method, data, access_token);
+const current = await admin('');
+if (current.displayName !== template.displayName || current.displayNameHtml !== template.displayNameHtml) {
+  await admin('', 'PUT', { displayName: template.displayName, displayNameHtml: template.displayNameHtml });
+}
+// Our login is email-only. Keep the realm's validators, permissions and other profile requirements.
+const profile = await admin('/users/profile');
+let changed = false;
+for (const attribute of profile.attributes) {
+  if (!['firstName', 'lastName'].includes(attribute.name) || !attribute.required?.roles?.includes('user')) continue;
+  attribute.required.roles = attribute.required.roles.filter((role) => role !== 'user');
+  if (!attribute.required.roles.length) {
+    delete attribute.required.roles;
+    if (!Object.keys(attribute.required).length) delete attribute.required;
+  }
+  changed = true;
+}
+if (changed) await admin('/users/profile', 'PUT', profile);
+if (process.argv.includes('--sign-in-page-only')) {
+  console.log('NourFrame sign-in page ready.');
+  process.exit(0);
+}
 const clients = async (name) =>
   (await admin('/clients?clientId=' + encodeURIComponent(name))).find((c) => c.clientId === name);
 const present = new Set((await admin('/client-scopes')).map((s) => s.name));
