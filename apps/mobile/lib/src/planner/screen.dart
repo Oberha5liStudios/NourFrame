@@ -211,18 +211,13 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
-            Row(
-              children: [
-                const Expanded(child: BrandMark()),
+            BrandProfileHeader(
+              onProfile: () => widget.onProfile(ref),
+              actions: [
                 IconButton(
                   tooltip: 'Reminder settings',
                   icon: const Icon(Icons.notifications_none_rounded),
                   onPressed: reminderSettings,
-                ),
-                IconButton.filledTonal(
-                  tooltip: 'Profile',
-                  onPressed: () => widget.onProfile(ref),
-                  icon: const Icon(Icons.person_outline, size: 20),
                 ),
               ],
             ),

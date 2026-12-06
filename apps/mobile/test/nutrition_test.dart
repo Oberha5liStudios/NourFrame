@@ -181,7 +181,7 @@ void main() {
           diaryProvider(DateUtils.dateOnly(DateTime.now()))
               .overrideWith((_) => Stream.value([])),
         ],
-        child: const MaterialApp(home: Scaffold(body: NutritionScreen())),
+        child: MaterialApp(home: Scaffold(body: NutritionScreen(onProfile: (_) {}))),
       ),
     );
     await tester.pump();

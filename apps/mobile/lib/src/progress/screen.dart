@@ -211,24 +211,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
-            Row(
-              children: [
-                const Expanded(child: BrandMark()),
-                IconButton(
-                  tooltip: 'Account',
-                  icon: const CircleAvatar(
-                    radius: 15,
-                    backgroundColor: Color(0xffe4f3e9),
-                    child: Icon(
-                      Icons.person_outline_rounded,
-                      color: green,
-                      size: 20,
-                    ),
-                  ),
-                  onPressed: () => widget.onProfile(ref),
-                ),
-              ],
-            ),
+            BrandProfileHeader(onProfile: () => widget.onProfile(ref)),
             Text(
               'Progress',
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(

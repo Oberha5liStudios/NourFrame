@@ -41,7 +41,7 @@ final _router = GoRouter(
       builder: (context, state, shell) => AppScaffold(shell: shell),
       branches: [
         _tab('/today', (_, _) => const TodayScreen()),
-        _tab('/nutrition', (_, _) => const NutritionScreen()),
+        _tab('/nutrition', (context, _) => NutritionScreen(onProfile: (ref) => _showSettings(context, ref))),
         _tab('/planner', (context, state) => PlannerScreen(
           onProfile: (ref) => _showSettings(context, ref),
           mealId: state.uri.queryParameters['meal'],
@@ -54,7 +54,7 @@ final _router = GoRouter(
         _tab('/health', (context, state) => HealthScreen(
           key: ValueKey(state.uri.queryParameters['tap']),
           openRoutine: state.uri.queryParameters['section'] == 'routine',
-          onProfile: (ref) => _showSettings(context, ref, showConnections: true),
+          onProfile: (ref) => _showSettings(context, ref),
         ), routes: [
           GoRoute(path: 'connections', builder: (_, _) => const ConnectionsPage()),
           GoRoute(path: 'walks', redirect: (_, _) => '/walks'),
@@ -62,7 +62,7 @@ final _router = GoRouter(
           GoRoute(path: 'trends', builder: (_, _) => const ActivityTrends()),
         ]),
         _tab('/walks', (context, _) => WalkPage(
-          onProfile: (ref) => _showSettings(context, ref, showConnections: true),
+          onProfile: (ref) => _showSettings(context, ref),
         )),
       ],
     ),
@@ -304,7 +304,12 @@ class TodayScreen extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 100),
               sliver: SliverList.list(children: [
                 _Header(onProfile: () => _showSettings(context, ref)),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
+                FilledButton.tonalIcon(onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _QuickWeighInDialog(onSave: ref.read(databaseProvider).logWeight),
+                ), icon: const Icon(Icons.add_rounded), label: const Text('Quick weigh-in')),
+                const SizedBox(height: 16),
                 DaySummary(day:DateUtils.dateOnly(DateTime.now())),
                 Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>context.go('/nutrition'),icon:const Icon(Icons.add),label:const Text('Log food'))),
                 const SizedBox(height: 16),
@@ -325,10 +330,6 @@ class TodayScreen extends ConsumerWidget {
                 const SizedBox(height: 20),
                 for(final w in training)ListTile(leading:const Icon(Icons.fitness_center),title:Text(w.title),subtitle:Text('${(w.durationMs/60000).round()} min · ${w.source}'),onTap:()=>context.go('/health')),
                 const TodayRoutine(),
-                FilledButton.tonalIcon(onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => _QuickWeighInDialog(onSave: ref.read(databaseProvider).logWeight),
-                ), icon: const Icon(Icons.add_rounded), label: const Text('Quick weigh-in')),
               ]),
             ),
           ],
@@ -358,7 +359,7 @@ class _Header extends StatelessWidget {
           const SizedBox(height: 4),
           Text('Today', style: Theme.of(context).textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w900)),
         ])),
-        IconButton.filledTonal(onPressed: onProfile, icon: const Icon(Icons.person_outline_rounded)),
+        ProfileButton(onPressed: onProfile),
       ]);
 }
 
@@ -504,7 +505,7 @@ class _QuickWeighInDialogState extends State<_QuickWeighInDialog> {
   );
 }
 
-void _showSettings(BuildContext context, WidgetRef ref, {bool showConnections = false}) {
+void _showSettings(BuildContext context, WidgetRef ref) {
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -514,15 +515,14 @@ void _showSettings(BuildContext context, WidgetRef ref, {bool showConnections = 
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Profile', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 16),
-          if (showConnections)
-            ListTile(
-              leading: const Icon(Icons.tune),
-              title: const Text('Connections & privacy'),
-              onTap: () {
-                Navigator.pop(context);
-                _router.push('/health/connections');
-              },
-            ),
+          ListTile(
+            leading: const Icon(Icons.tune),
+            title: const Text('Connections & privacy'),
+            onTap: () {
+              Navigator.pop(context);
+              _router.push('/health/connections');
+            },
+          ),
           ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Meal reminders'), subtitle: const Text('Scheduled locally after plan sync'), onTap: (){Navigator.pop(context);_router.go('/planner?settings=reminders&tap=${DateTime.now().microsecondsSinceEpoch}');}),
           ListTile(leading: const Icon(Icons.privacy_tip_outlined), title:const Text('Account & privacy'), onTap:(){Navigator.pop(context);_router.push('/account');}),
           ListTile(leading: const Icon(Icons.logout_rounded), title: const Text('Sign out'), onTap: () async {

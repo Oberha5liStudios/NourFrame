@@ -176,7 +176,8 @@ final _diaryConflicts = StreamProvider.family<List<PlannerDocument>, String>((re
 });
 
 class NutritionScreen extends ConsumerStatefulWidget {
-  const NutritionScreen({super.key});
+  const NutritionScreen({required this.onProfile, super.key});
+  final void Function(WidgetRef) onProfile;
   @override
   ConsumerState<NutritionScreen> createState() => _NutritionScreenState();
 }
@@ -413,9 +414,9 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
-            Row(
-              children: [
-                const Expanded(child: BrandMark()),
+            BrandProfileHeader(
+              onProfile: () => widget.onProfile(ref),
+              actions: [
                 IconButton(
                   onPressed: openLibrary,
                   icon: const Icon(Icons.search),

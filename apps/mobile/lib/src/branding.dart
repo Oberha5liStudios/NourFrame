@@ -21,23 +21,37 @@ class BrandMark extends StatelessWidget {
 }
 
 class BrandProfileHeader extends StatelessWidget {
-  const BrandProfileHeader({required this.onProfile, super.key});
+  const BrandProfileHeader({
+    required this.onProfile,
+    this.actions = const [],
+    super.key,
+  });
+  final List<Widget> actions;
   final VoidCallback onProfile;
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
       const Expanded(child: BrandMark()),
-      IconButton(
-        tooltip: 'Account',
-        onPressed: onProfile,
-        icon: const CircleAvatar(
-          radius: 15,
-          backgroundColor: Color(0xffe4f3e9),
-          child: Icon(Icons.person_outline, color: tambleGreen, size: 20),
-        ),
-      ),
+      ...actions,
+      ProfileButton(onPressed: onProfile),
     ],
+  );
+}
+
+class ProfileButton extends StatelessWidget {
+  const ProfileButton({required this.onPressed, super.key});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Profile',
+    onPressed: onPressed,
+    icon: const CircleAvatar(
+      radius: 15,
+      backgroundColor: Color(0xffe4f3e9),
+      child: Icon(Icons.person_outline, color: tambleGreen, size: 20),
+    ),
   );
 }
 

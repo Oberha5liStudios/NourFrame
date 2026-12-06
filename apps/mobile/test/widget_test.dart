@@ -27,6 +27,70 @@ class _WalkLocation extends GeolocatorPlatform {
 }
 
 void main() {
+  testWidgets('every tab opens the same profile menu and connections page', (
+    tester,
+  ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionProvider.overrideWith(
+            (_) async => const AuthSession(accessToken: 'development-bypass'),
+          ),
+          databaseProvider.overrideWithValue(db),
+          foregroundHealthProvider.overrideWith((_) {}),
+          foregroundSyncProvider.overrideWith((_) {}),
+        ],
+        child: const HealthOsApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Today',
+      'Nutrition',
+      'Planner',
+      'Progress',
+      'Health',
+      'Walks',
+    ]) {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(label),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Profile'));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      final tiles = find.descendant(of: sheet, matching: find.byType(ListTile));
+      expect(
+        tester
+            .widgetList<ListTile>(tiles)
+            .map((tile) => (tile.title as Text).data),
+        [
+          'Connections & privacy',
+          'Meal reminders',
+          'Account & privacy',
+          'Sign out',
+        ],
+        reason: label,
+      );
+      await tester.tap(find.text('Connections & privacy'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ConnectionsPage), findsOneWidget, reason: label);
+      GoRouter.of(tester.element(find.byType(ConnectionsPage))).pop();
+      await tester.pumpAndSettle();
+      final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      final selected =
+          bar.destinations[bar.selectedIndex] as NavigationDestination;
+      expect(selected.label, label);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
   testWidgets('shows the secure sign-in experience', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -40,8 +104,10 @@ void main() {
   });
 
   testWidgets(
-    'Quick weigh-in saves once and dismisses the focused input cleanly',
+    'Quick weigh-in is visible on entry and saves once',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       await tester.pumpWidget(
@@ -52,11 +118,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final quickWeighIn = find.text('Quick weigh-in');
-      await tester.scrollUntilVisible(
-        quickWeighIn,
-        280,
-        scrollable: find.byType(Scrollable).first,
-      );
+      expect(quickWeighIn.hitTestable(), findsOneWidget);
       await tester.tap(quickWeighIn);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '10');
@@ -124,7 +186,7 @@ void main() {
 
       await tap(tab('Walks'));
       expect(find.bySemanticsLabel('Tamble'), findsOneWidget);
-      await tap(find.byTooltip('Account'));
+      await tap(find.byTooltip('Profile'));
       expect(find.text('Profile'), findsOneWidget);
       expect(find.text('Account & privacy'), findsOneWidget);
       await tester.tapAt(const Offset(8, 8));
@@ -225,7 +287,7 @@ void main() {
     await tab('Health');
     expect(offset(), 0);
 
-    await tester.tap(find.byTooltip('Account'));
+    await tester.tap(find.byTooltip('Profile'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Connections & privacy'));
     await tester.pumpAndSettle();
@@ -255,7 +317,7 @@ void main() {
     expect(find.text('+500 mL').hitTestable(), findsOneWidget);
     expect(find.text('500 mL'), findsOneWidget);
     await tab('Health');
-    expect(find.byTooltip('Account').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Profile').hitTestable(), findsOneWidget);
 
     await tab('Progress');
     await tester.tap(find.text('Current Weight'));
