@@ -296,6 +296,12 @@ The browser signs in at the existing Keycloak issuer. ChatGPT exchanges the PKCE
 
 Press Enter when finished. The script removes the temporary containers and OAuth client, and the trial service independently rejects requests after 45 minutes. The Android API and issuer keep their usual addresses. Remove the temporary plugin from ChatGPT when finished.
 
+### Test OAuth auto-discovery through the tunnel
+
+Run `./scripts/test-chatgpt-planner.sh --discover` on the Droplet. Wait for **Public discovery verified** and keep the console open. Create a fresh **NourFrame Discovery Test** plugin with the printed server URL. Select **OAuth → Auto-discover** and **Client Identifier Metadata Document (CIMD)** if prompted. Create the plugin, choose **Connect**, sign in with the Android account and approve meal-planning access. Ask the plugin to read back a dinner you already published. Press Enter in the console to end the 45-minute trial and see its request stages.
+
+The tunnel publishes both the protected resource and authorization server metadata. It validates ChatGPT’s published client document and uses its registered callback with issuer identification and S256 PKCE. Keycloak authenticates the user and issues a 15-minute access token for the temporary planner. The public tunnel carries the authorization callback, token exchange and planner traffic. A shared plugin needs a stable deployment for continuing user connections. [OpenAI plugin authentication](https://developers.openai.com/plugins/build/auth)
+
 ### Connect ChatGPT to the meal planner
 
 The server operator runs this once when creating a shared ChatGPT plugin. From the deployed checkout on the Droplet:
