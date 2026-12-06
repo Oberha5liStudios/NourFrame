@@ -23,9 +23,20 @@ https://{$API_DOMAIN} {
 		/realms/healthos/.well-known/openid-configuration issuer
 		/realms/healthos/clients-registrations/openid-connect registration
 		/realms/healthos/protocol/openid-connect/auth authorize
+		/realms/healthos/login-actions/authenticate signin
+		/realms/healthos/login-actions/consent consent
+		/realms/healthos/login-actions/required-action required_action
 		/realms/healthos/protocol/openid-connect/token token
 		default other
 	}
+	# Inspect Location after the upstream responds. Emit only a fixed category.
+	map {http.response.header.Location} {chatgpt_callback} {
+		~^https://chatgpt\.com/(connector_platform_oauth_redirect|connector/oauth/[A-Za-z0-9_-]+)\?([^#]*&)?error= error
+		~^https://chatgpt\.com/(connector_platform_oauth_redirect|connector/oauth/[A-Za-z0-9_-]+)\?([^#]*&)?code= code
+		default none
+	}
+	@login path /realms/healthos/protocol/openid-connect/auth /realms/healthos/login-actions/*
+	log_append @login oauth_callback {chatgpt_callback}
 	@unrelated expression `{mcp_stage} == "other"`
 	log_skip @unrelated
 	log_append mcp_stage {mcp_stage}
