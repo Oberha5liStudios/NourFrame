@@ -2,6 +2,7 @@ import { and, desc, eq, isNull, lte, sql } from 'drizzle-orm';
 import {
   progressSchemas,
   progressQuery,
+  proposedTargets, targetProposalValue, targetsSchema,
   personalProgressActions,
   attachmentSchema,
   type Attachment,
@@ -21,6 +22,7 @@ import {
   type IntakeDay,
   type UserContext,
 } from '@healthos/domain';
+import { writeTargetRevision } from './nutrition.js';
 import { mutation, type DB, type Tx } from './mutation.js';
 import {
   progressEntries as records,
@@ -325,29 +327,10 @@ export class ProgressService {
       if ((existing?.revision ?? 0) !== revision) throw conflict();
       if (name === 'decide_nutrition_proposal') {
         if (existing?.kind !== 'proposal' || existing.value.status !== 'pending') throw conflict();
-        const approve = progressSchemas.decide_nutrition_proposal.parse(input).approve;
+        const { approve } = progressSchemas.decide_nutrition_proposal.parse(input);
         if (approve) {
-          const v = existing.value;
-          const [target] = await tx
-            .select()
-            .from(nutritionTargets)
-            .where(eq(nutritionTargets.userSubject, owner));
-          if (!target || target.revision !== v.targetRevision) throw conflict();
-          await this.validateProposal(tx, owner, Number(v.caloriesKcal), target.targets.caloriesKcal, input.timeZone);
-          const changed = await tx
-            .update(nutritionTargets)
-            .set({
-              revision: target.revision + 1,
-              targets: {
-                ...target.targets,
-                caloriesKcal: Number(v.caloriesKcal),
-              },
-            })
-            .where(
-              and(eq(nutritionTargets.userSubject, owner), eq(nutritionTargets.revision, target.revision)),
-            )
-            .returning();
-          if (!changed.length) throw conflict();
+          const { targetRevision, targets } = await this.resolveProposal(tx, owner, existing.value, input.timeZone);
+          await writeTargetRevision(tx, owner, targetRevision, targets);
         }
         const value = {
           ...existing.value,
@@ -394,9 +377,7 @@ export class ProgressService {
         };
       }
       if (kind === 'proposal') {
-        const [t] = await tx.select().from(nutritionTargets).where(eq(nutritionTargets.userSubject, owner));
-        if (!t || value.targetRevision !== t.revision) throw conflict();
-        await this.validateProposal(tx, owner, Number(value.caloriesKcal), t.targets.caloriesKcal, input.timeZone);
+        await this.resolveProposal(tx, owner, value, input.timeZone);
         value = { ...value, status: 'pending' };
       }
       if (kind === 'review' || kind === 'proposal')
@@ -413,6 +394,20 @@ export class ProgressService {
       else await tx.insert(records).values(row);
       return { id, revision: row.revision, kind, date, value };
     });
+  }
+  private async resolveProposal(tx: Tx, owner: string, value: unknown, zone: string) {
+    const { targetRevision } = targetProposalValue.parse(value);
+    const patch = proposedTargets.parse(value);
+    const [current] = await tx.select().from(nutritionTargets).where(eq(nutritionTargets.userSubject, owner));
+    if ((current?.revision ?? 0) !== targetRevision) throw conflict();
+    const previous = current?.targets.caloriesKcal;
+    if (patch.caloriesKcal !== undefined && patch.caloriesKcal !== previous)
+      await this.validateProposal(tx, owner, patch.caloriesKcal, previous, zone);
+    const targets = targetsSchema.shape.targets.parse({
+      caloriesKcal: null, proteinGrams: null, carbohydrateGrams: null, fatGrams: null, fiberGrams: null,
+      ...current?.targets, ...patch,
+    });
+    return { targetRevision, targets };
   }
   private async validateProposal(tx: Tx, owner: string, kcal: number, previous: number | null | undefined, zone: string) {
     const today = localDate(new Date(), zone);
@@ -457,10 +452,9 @@ export class ProgressService {
     )
       throw new DomainError('Review recent check-in and recovery before lowering the target.', 'VALIDATION');
     if (
-      !g?.value.eligible ||
-      !previous ||
-      Math.abs(kcal - previous) > 100 ||
-      kcal < Math.max(1500, Number(rmr?.value.measuredRmr ?? g.value.predictedBmr ?? 0))
+      g?.value.eligible === false ||
+      (previous != null && (!g?.value.eligible || Math.abs(kcal - previous) > 100)) ||
+      kcal < Math.max(1500, Number(rmr?.value.measuredRmr ?? g?.value.predictedBmr ?? 0))
     )
       throw new DomainError(
         'Review goal eligibility, resting energy and the 100 kcal adjustment limit.',

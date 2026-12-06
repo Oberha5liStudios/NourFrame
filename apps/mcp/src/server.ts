@@ -67,7 +67,7 @@ const descriptions: Partial<Record<PlannerAction | ProgressAction, string>> = {
   update_planned_meal: 'Edit a scheduled meal using its meal ID, meal revision, and complete meal details.',
   remove_planned_meal: 'Remove a scheduled meal using its meal ID and meal revision.',
   update_grocery_list: 'Save the full desired items array using the revision from get_grocery_list. Preserve the IDs of retained items. Omitted items are removed.',
-  propose_nutrition_target_update: 'Submit a calorie goal for approval in NourFrame. The current targets stay active until the user approves.',
+  propose_nutrition_target_update: 'Propose one or more daily calorie, protein, carbohydrate, fat or fiber targets for mobile approval. Include the reason and targetRevision returned by get_nutrition_targets. Use 0 for initial setup. Omitted targets are preserved.',
   save_coaching_review: 'Save weekly observations and coaching recommendations for the user to review in NourFrame.',
 };
 function createMcpServer() {
@@ -313,11 +313,11 @@ function createMcpServer() {
   register(
     'get_nutrition_targets', 'health:read',
     {
-      description: 'Read the current personal targets.',
+      description: 'Read all active daily nutrition targets, their revision (0 before the first save), and pending proposals.',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async (ctx) => result(await nutrition.targets(ctx)),
+    async (ctx) => result(await nutrition.targetsWithProposals(ctx)),
   );
 
   register(

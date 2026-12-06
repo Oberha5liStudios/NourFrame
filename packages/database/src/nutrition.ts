@@ -1,4 +1,4 @@
-import { mutation } from './mutation.js';
+import { mutation, type Tx } from './mutation.js';
 import type { DiaryInput, LibraryQuery, SaveFood, SaveTargets } from '@healthos/contracts';
 import {
   DomainError,
@@ -8,9 +8,9 @@ import {
   sumNutrientsStrict,
   type UserContext,
 } from '@healthos/domain';
-import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
 import type { createDatabase } from './repository.js';
-import { foodLogs, libraryFoods, nutritionTargets } from './schema.js';
+import { foodLogs, libraryFoods, nutritionTargets, progressEntries } from './schema.js';
 
 type DB = ReturnType<typeof createDatabase>['db'];
 const conflict = () => new DomainError('A newer revision exists. Refresh before saving.', 'CONFLICT');
@@ -123,35 +123,37 @@ export class NutritionService {
       ...(await this.targets(ctx)),
     };
   }
-  async targets(ctx: UserContext) {
-    const [row] = await this.db
+  async targets(ctx: UserContext, reader: DB | Tx = this.db) {
+    const [row] = await reader
       .select({ targets: nutritionTargets.targets, revision: nutritionTargets.revision })
       .from(nutritionTargets)
       .where(eq(nutritionTargets.userSubject, ctx.subject));
     return row ?? { targets: null, revision: 0 };
   }
+  async targetsWithProposals(ctx: UserContext) {
+    return this.db.transaction(async tx => {
+      const current = await this.targets(ctx, tx);
+      const pendingProposals = await tx
+        .select({ id: progressEntries.id, revision: progressEntries.revision, date: progressEntries.day, value: progressEntries.value })
+        .from(progressEntries).where(and(eq(progressEntries.userSubject, ctx.subject), eq(progressEntries.kind, 'proposal'),
+          sql`${progressEntries.value}->>'status' = 'pending'`))
+        .orderBy(desc(progressEntries.recordedAt), desc(progressEntries.id));
+      return { ...current, pendingProposals };
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  }
   setTargets(ctx: UserContext, input: SaveTargets) {
     return mutation(this.db, 'nutrition', ctx, 'targets.save', input.mutationId, input.mutationId, input, async (tx) => {
-      const record = { targets: input.targets, revision: input.revision + 1 };
-      const rows =
-        input.revision === 0
-          ? await tx
-              .insert(nutritionTargets)
-              .values({ ...record, userSubject: ctx.subject })
-              .onConflictDoNothing()
-              .returning()
-          : await tx
-              .update(nutritionTargets)
-              .set(record)
-              .where(
-                and(
-                  eq(nutritionTargets.userSubject, ctx.subject),
-                  eq(nutritionTargets.revision, input.revision),
-                ),
-              )
-              .returning();
-      if (!rows.length) throw conflict();
-      return record;
+      return writeTargetRevision(tx, ctx.subject, input.revision, input.targets);
     });
   }
+}
+
+export async function writeTargetRevision(tx: Tx, owner: string, revision: number, targets: SaveTargets['targets']) {
+  const record = { targets, revision: revision + 1 };
+  const rows = revision === 0
+    ? await tx.insert(nutritionTargets).values({ ...record, userSubject: owner }).onConflictDoNothing().returning()
+    : await tx.update(nutritionTargets).set(record)
+        .where(and(eq(nutritionTargets.userSubject, owner), eq(nutritionTargets.revision, revision))).returning();
+  if (!rows.length) throw conflict();
+  return record;
 }

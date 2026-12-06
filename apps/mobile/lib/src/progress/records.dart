@@ -130,10 +130,15 @@ class _RecordsState extends ConsumerState<_Records> {
   }
 
   Future<void> decide(ProgressRecord r, bool approve) async {
-    final value = jsonDecode(r.document);
+    final value = jsonDecode(r.document) as Json;
+    final changes = {
+      for (final key in _proposalKeys)
+        if (value[key] is num) key: value[key],
+    };
+    final amounts = changes.entries.map((e) => '${nutrientLabels[e.key]} · ${e.value}').join('\n');
     if (!await confirm(
           approve
-              ? 'Apply ${value['caloriesKcal']} kcal/day to your daily target?'
+              ? 'Apply these daily targets?\n\n$amounts'
               : 'Decline this suggestion?',
           approve ? 'Apply target' : 'Decline',
         ) ||

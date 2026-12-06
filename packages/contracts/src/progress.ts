@@ -122,6 +122,17 @@ const review = z.object({
   milestones: text.optional(),
   questions: text.optional(),
 });
+export const proposedTargets = z.object({
+  caloriesKcal: z.number().int().min(1500).max(6500).optional(),
+  proteinGrams: z.number().nonnegative().optional(),
+  carbohydrateGrams: z.number().nonnegative().optional(),
+  fatGrams: z.number().nonnegative().optional(),
+  fiberGrams: z.number().nonnegative().optional(),
+});
+export const targetProposalValue = proposedTargets.extend({
+  reason: text.min(1),
+  targetRevision: z.number().int().nonnegative(),
+}).refine(value => Object.keys(proposedTargets.parse(value)).length > 0, 'Include at least one nutrition target');
 export const progressSchemas = {
   get_progress_summary: progressQuery,
   get_weight_trends: progressQuery,
@@ -145,11 +156,7 @@ export const progressSchemas = {
   create_weekly_check_in: write.extend({ value: checkin }),
   save_coaching_review: write.extend({ value: review }),
   propose_nutrition_target_update: write.extend({
-    value: z.object({
-      caloriesKcal: z.number().int().min(1500).max(6500),
-      reason: text.min(1),
-      targetRevision: z.number().int().nonnegative(),
-    }),
+    value: targetProposalValue,
   }),
   save_progress_goal: write.extend({ value: goal }),
   set_diary_completeness: write.extend({
