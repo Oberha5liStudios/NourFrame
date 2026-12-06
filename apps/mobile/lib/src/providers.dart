@@ -18,6 +18,16 @@ final authServiceProvider = Provider((ref) => AuthService());
 final sessionProvider = FutureProvider<AuthSession?>(
   (ref) => ref.read(authServiceProvider).restore(),
 );
+// The hostname migration kept the realm and its subjects. Preserve its on-device
+// database namespace, including pending offline writes, after a fresh sign-in.
+String accountDatabaseFilename(String issuer, String subject) {
+  final namespace = issuer == 'https://auth.nourframe.com/realms/healthos'
+      ? 'https://146.190.140.70/realms/healthos'
+      : issuer;
+  final account = const Uuid().v5(Namespace.url.value, jsonEncode([namespace, subject]));
+  return 'nutrition-$account.sqlite';
+}
+
 final databaseProvider = Provider<AppDatabase>((ref) {
   final token = ref.watch(sessionProvider).value?.accessToken;
   if (token == null) throw StateError('Sign in to open the diary.');
@@ -30,11 +40,7 @@ final databaseProvider = Provider<AppDatabase>((ref) {
     if (claims['sub'] is! String || claims['iss'] is! String) {
       throw StateError('Missing account identity.');
     }
-    final account = const Uuid().v5(
-      Namespace.url.value,
-      jsonEncode([claims['iss'], claims['sub']]),
-    );
-    filename = 'nutrition-$account.sqlite';
+    filename = accountDatabaseFilename(claims['iss'] as String, claims['sub'] as String);
   }
   final db = AppDatabase(null, filename);
   ref.onDispose(db.close);

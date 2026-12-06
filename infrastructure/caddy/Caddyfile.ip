@@ -1,10 +1,10 @@
 {
 	email {$ACME_EMAIL}
 	admin off
-	default_sni {$API_DOMAIN}
+	default_sni {$CADDY_IP_ADDRESS}
 }
 
-https://{$API_DOMAIN} {
+https://{$CADDY_IP_ADDRESS} {
 	tls {
 		issuer acme https://acme-v02.api.letsencrypt.org/directory {
 			profile shortlived

@@ -85,3 +85,18 @@ test('OAuth discovery advertises scopes and methods supported by the ChatGPT reg
     assert.equal(response.status, 503); // Valid metadata, registration window closed.
   }
 });
+
+test('permanent planner discovery uses Keycloak, refresh and the ChatGPT client document', async t => {
+  const issuer = 'https://auth.example.test/realms/healthos';
+  const host = await listen(createRegistrationServer(undefined, undefined, issuer, true), t);
+  const meta = await (await fetch(host + '/.well-known/oauth-authorization-server/realms/healthos')).json();
+  assert.equal(meta.issuer, issuer);
+  assert.equal(meta.client_id_metadata_document_supported, true);
+  assert.equal(meta.authorization_response_iss_parameter_supported, true);
+  assert.equal(meta.token_endpoint, issuer + '/protocol/openid-connect/token');
+  assert.ok(meta.grant_types_supported.includes('refresh_token'));
+  assert.deepEqual(meta.token_endpoint_auth_methods_supported, ['none']);
+  assert.deepEqual(meta.scopes_supported, ['openid', 'offline_access', 'plans:read', 'plans:write']);
+  assert.equal(meta.registration_endpoint, undefined);
+  assert.equal((await fetch(host + '/realms/healthos/clients-registrations/openid-connect', { method: 'POST' })).status, 404);
+});
