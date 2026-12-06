@@ -46,3 +46,50 @@ test('expired trials reject requests before parsing credentials or invoking a to
     assert.equal((await server.inject({ method: 'POST', url })).statusCode, 410);
   }
 });
+
+test('discovery binds both OAuth issuers, client, callback, state and PKCE to this trial', async t => {
+  const app = Fastify();
+  t.after(() => app.close());
+  const resource = 'https://planner.example.test/mcp';
+  const origin = new URL(resource).origin;
+  const keycloak = 'https://identity.example.test/realms/test';
+  const client = 'https://chatgpt.com/oauth/client.json';
+  const callback = 'https://chatgpt.com/connector_platform_oauth_redirect';
+  registerTrialExchange(app, 'fixture', resource, keycloak, Date.now() + 60_000, true);
+  const metadata = (await app.inject('/.well-known/oauth-authorization-server')).json();
+  assert.equal(metadata.issuer, origin);
+  assert.equal(metadata.client_id_metadata_document_supported, true);
+  assert.equal(metadata.authorization_response_iss_parameter_supported, true);
+  assert.deepEqual(metadata.token_endpoint_auth_methods_supported, ['none']);
+  const authorization = { client_id: client, redirect_uri: callback, state: 'first-chat',
+    code_challenge_method: 'S256', code_challenge: 'a'.repeat(43), response_type: 'code', resource };
+  const start = (fields = {}) => app.inject('/oauth/authorize?' + new URLSearchParams({ ...authorization, ...fields }));
+  for (const fields of [{ client_id: 'https://example.test/client.json' }, { redirect_uri: 'https://example.test/' }]) {
+    assert.equal((await start(fields)).statusCode, 400);
+  }
+  for (const fields of [{ resource: 'https://other.test/mcp' }, { code_challenge_method: 'plain' }, { scope: 'health:read' }]) {
+    const response = await start(fields);
+    const location = new URL(response.headers.location);
+    assert.equal(location.searchParams.get('iss'), origin);
+    assert.equal(location.searchParams.get('error'), 'invalid_request');
+  }
+  for (const [field, value] of [['error', 'access_denied'], ['code', 'fixture-code']]) {
+    const upstream = new URL((await start()).headers.location);
+    assert.equal(upstream.origin + upstream.pathname, keycloak + '/protocol/openid-connect/auth');
+    assert.equal(upstream.searchParams.get('redirect_uri'), origin + '/oauth/callback');
+    assert.equal(upstream.searchParams.get('client_id'), 'fixture');
+    assert.equal(upstream.searchParams.get('code_challenge'), authorization.code_challenge);
+    assert.equal(upstream.searchParams.get('resource'), resource);
+    const state = upstream.searchParams.get('state');
+    assert.notEqual(state, authorization.state);
+    const back = (overrides = {}) => app.inject('/oauth/callback?' + new URLSearchParams({ state, iss: keycloak, [field]: value, ...overrides }));
+    assert.equal((await back({ iss: origin })).statusCode, 400);
+    assert.equal((await back({ state: 'different-session' })).statusCode, 400);
+    const complete = new URL((await back()).headers.location);
+    assert.equal(complete.origin + complete.pathname, callback);
+    assert.equal(complete.searchParams.get('state'), authorization.state);
+    assert.equal(complete.searchParams.get('iss'), metadata.issuer);
+    assert.equal(complete.searchParams.get(field), value);
+    assert.equal((await back()).statusCode, 400);
+  }
+});

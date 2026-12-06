@@ -54,7 +54,7 @@ const { access_token } = await request(
   }),
 );
 const admin = (path, method = 'GET', data) => request(realm + path, method, data, access_token);
-if (['--create-planner-trial', '--delete-planner-trial'].includes(process.argv[2])) {
+if (['--create-planner-trial', '--create-discovery-trial', '--delete-planner-trial'].includes(process.argv[2])) {
   const [mode, id, origin, callback] = process.argv.slice(2);
   if (!/^nourframe-trial-[0-9a-f]{32}$/.test(id)) throw Error('Invalid temporary client ID');
   const find = async () => (await admin('/clients?clientId=' + id)).find(c => c.clientId === id);
@@ -65,8 +65,10 @@ if (['--create-planner-trial', '--delete-planner-trial'].includes(process.argv[2
   }
   const url = new URL(origin);
   const fixture = issuer.hostname === '127.0.0.1' && url.hostname === '127.0.0.1' && url.protocol === 'http:';
+  const validCallback = mode === '--create-discovery-trial' ? callback === origin + '/oauth/callback'
+    : /^https:\/\/chatgpt\.com\/(connector_platform_oauth_redirect|connector\/oauth\/[A-Za-z0-9_-]+)$/.test(callback);
   if ((!fixture && !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) || url.origin !== origin ||
-      !/^https:\/\/chatgpt\.com\/(connector_platform_oauth_redirect|connector\/oauth\/[A-Za-z0-9_-]+)$/.test(callback)) {
+      !validCallback) {
     throw Error('Use the generated tunnel origin and the exact callback copied from ChatGPT.');
   }
   if (existing) throw Error('Temporary client ID already in use');

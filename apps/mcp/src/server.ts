@@ -30,8 +30,12 @@ import { z } from 'zod';
 import { scopedTools } from './scoped-tools.js';
 import { registerTrialExchange, trialScopes, trialTools } from './planner-trial.js';
 
+import { verifyChatgptClient } from './trial-discovery.js';
+
 const environment = loadEnvironment();
 const trialClient = process.env.NOURFRAME_TRIAL_CLIENT_ID;
+const discovery = process.env.NOURFRAME_TRIAL_DISCOVERY === 'true';
+if (discovery && !trialClient) throw Error('Discovery trial requires a dedicated planner client');
 const trialExpires = Number(process.env.NOURFRAME_TRIAL_EXPIRES);
 if (trialClient && (!/^nourframe-trial-[0-9a-f]{32}$/.test(trialClient) || environment.AUTH_DEV_BYPASS ||
     environment.KEYCLOAK_AUDIENCE !== environment.MCP_RESOURCE_URL || !Number.isSafeInteger(trialExpires) ||
@@ -315,19 +319,22 @@ function createMcpServer() {
 const app = Fastify({ logger: { level: environment.LOG_LEVEL }, trustProxy: (_address, hop) => hop === 0, logController:new Fastify.LogController({disableRequestLogging:true}) });
 
 await app.register(rateLimit,{max:120,timeWindow:'1 minute'});
-if (trialClient) registerTrialExchange(app, trialClient, environment.MCP_RESOURCE_URL, environment.KEYCLOAK_ISSUER, trialExpires);
+if (discovery) await verifyChatgptClient();
+if (trialClient) registerTrialExchange(app, trialClient, environment.MCP_RESOURCE_URL, environment.KEYCLOAK_ISSUER, trialExpires, discovery);
 else registerPublicPing(app);
 app.get('/ready',async()=>accounts.ready());
 app.get('/health', async () => ({ status: 'ok' }));
 const resourceMetadataUrl = new URL('/.well-known/oauth-protected-resource/mcp', environment.MCP_RESOURCE_URL).href;
 const plannerChallenge = `Bearer resource_metadata="${resourceMetadataUrl}", scope="plans:read plans:write"`;
-app.get('/.well-known/oauth-protected-resource/mcp', async () => ({
+const resourceMetadata = async () => ({
   resource_name: 'NourFrame',
   resource: environment.MCP_RESOURCE_URL,
-  authorization_servers: [environment.KEYCLOAK_ISSUER],
+  authorization_servers: [discovery ? new URL(environment.MCP_RESOURCE_URL).origin : environment.KEYCLOAK_ISSUER],
   scopes_supported: trialClient ? trialScopes : ['health:read', 'health:write', 'plans:read', 'plans:write'],
   bearer_methods_supported: ['header'],
-}));
+});
+app.get('/.well-known/oauth-protected-resource/mcp', resourceMetadata);
+if (discovery) app.get('/.well-known/oauth-protected-resource', resourceMetadata);
 
 app.all('/mcp', {
   // Challenge unauthenticated discovery probes before Fastify tries to parse their bodies.

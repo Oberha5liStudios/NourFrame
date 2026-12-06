@@ -2,6 +2,12 @@
 # Run in the Droplet console. All trial containers and the temporary Keycloak client belong to this run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+discovery=false
+case "${1:-}" in
+  --discover) discovery=true ;;
+  '') ;;
+  *) echo 'Usage: ./scripts/test-chatgpt-planner.sh [--discover]' >&2; exit 2 ;;
+esac
 id="nourframe-trial-$(openssl rand -hex 16)"
 planner="$id-mcp"
 tunnel="$id-tunnel"
@@ -39,7 +45,7 @@ done
 deadline=$(( $(date +%s) + 2700 ))
 "${compose[@]}" run -d --no-deps --name "$planner" \
   -e "NOURFRAME_TRIAL_CLIENT_ID=$id" -e "NOURFRAME_TRIAL_EXPIRES=$(( deadline * 1000 ))" \
-  -e MCP_PORT=3001 -e MCP_HOST=0.0.0.0 \
+  -e "NOURFRAME_TRIAL_DISCOVERY=$discovery" -e MCP_PORT=3001 -e MCP_HOST=0.0.0.0 \
   -e "KEYCLOAK_ISSUER=$issuer" -e "KEYCLOAK_AUDIENCE=$origin/mcp" -e "MCP_RESOURCE_URL=$origin/mcp" mcp >/dev/null
 # Check the external path without a token. A challenge is the expected response.
 status=''
@@ -51,6 +57,39 @@ done
 [[ "$status" = 401 ]] || { echo "The temporary MCP endpoint did not return its OAuth challenge (HTTP $status)." >&2; exit 1; }
 status="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' --data '' "$origin/oauth/token")"
 [[ "$status" = 400 ]] || { echo "The tunnel token route failed its empty-request check (HTTP $status)." >&2; exit 1; }
+if [[ "$discovery" = true ]]; then
+  python3 - "$origin" <<'PYTHON'
+import json, sys, urllib.request
+from urllib.error import HTTPError
+origin = sys.argv[1]
+resource = origin + "/mcp"
+try:
+    urllib.request.urlopen(urllib.request.Request(resource, method="POST"), timeout=15)
+except HTTPError as err:
+    challenge = err.headers.get("WWW-Authenticate", "")
+    if err.code != 401 or 'resource_metadata="' + origin + '/.well-known/oauth-protected-resource/mcp"' not in challenge:
+        sys.exit("Missing public OAuth challenge")
+else:
+    sys.exit("The planner must require authorization")
+def document(path):
+    with urllib.request.urlopen(origin + path, timeout=15) as response:
+        return json.load(response)
+for suffix in ["", "/mcp"]:
+    meta = document("/.well-known/oauth-protected-resource" + suffix)
+    if meta["resource"] != resource or meta["authorization_servers"] != [origin]:
+        sys.exit("The public resource or issuer does not match this trial")
+auth = document("/.well-known/oauth-authorization-server")
+if not (auth["issuer"] == origin and auth["authorization_endpoint"] == origin + "/oauth/authorize"
+        and auth["token_endpoint"] == origin + "/oauth/token" and auth["client_id_metadata_document_supported"]
+        and auth["authorization_response_iss_parameter_supported"] and "S256" in auth["code_challenge_methods_supported"]
+        and "none" in auth["token_endpoint_auth_methods_supported"]):
+    sys.exit("The public OAuth discovery document does not match this trial")
+PYTHON
+  client_pending=1
+  "${compose[@]}" run --rm -T --no-deps identity-setup --create-discovery-trial "$id" "$origin" "$origin/oauth/callback"
+  echo "Public discovery verified. In a fresh ChatGPT custom MCP server, enter $origin/mcp"
+  echo 'Select OAuth and Auto-discover. Choose Client Identifier Metadata Document (CIMD) if prompted.'
+else
 cat <<SETTINGS
 
 Create a separate custom MCP server in ChatGPT with the following settings.
@@ -73,13 +112,18 @@ remaining=$(( deadline - $(date +%s) ))
 (( remaining > 0 )) && read -r -t "$remaining" -p 'Paste callback URL: ' callback || exit 1
 client_pending=1
 "${compose[@]}" run --rm -T --no-deps identity-setup --create-planner-trial "$id" "$origin" "$callback"
+fi
 echo "Finish creating the plugin and connect. Sign in at $issuer and grant meal-planning access."
-echo 'In a new chat select NourFrame Planner Test and ask it to publish one test dinner.'
-echo 'Keep this console open. Press Enter after verifying the dinner on Android to close the trial.'
+if [[ "$discovery" = true ]]; then
+  echo 'In a new chat select the test plugin and ask it to read back your previously published dinner.'
+else
+  echo 'In a new chat select NourFrame Planner Test and ask it to publish one test dinner.'
+fi
+echo 'Keep this console open. When finished, press Enter to show request stages and close the trial.'
 remaining=$(( deadline - $(date +%s) ))
 if (( remaining > 0 )); then read -r -t "$remaining" || true; fi
 docker logs "$planner" 2>&1 | python3 -c 'import json,sys
 for line in sys.stdin:
     try: r=json.loads(line)
     except ValueError: continue
-    if r.get("trialStage") in ("mcp","token"): print(r["trialStage"], r.get("status"))'
+    if r.get("trialStage") in ("mcp","resource","issuer","authorize","callback","token"): print(r["trialStage"], r.get("status"))'
