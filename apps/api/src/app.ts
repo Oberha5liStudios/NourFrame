@@ -20,6 +20,7 @@ import {
 import {
   barcodeSchema,
   diaryDaySchema,
+  diaryCorrectionSchema,
   diaryInputSchema,
   foodIdSchema,
   librarySearchSchema,
@@ -160,6 +161,10 @@ export function buildApi(
       const ctx = await verifier.verify(request.headers.authorization, request.id, ['health:write']);
       const input = diaryInputSchema.parse(request.body);
       return nutrition.log(ctx, input);
+    });
+    app.post('/v1/nutrition/diary/correct', async (request) => {
+      const ctx = await verifier.verify(request.headers.authorization, request.id, ['health:write']);
+      return nutrition.correctDiary(ctx, diaryCorrectionSchema.parse(request.body));
     });
     app.get('/v1/nutrition/day', async (request) => {
       const ctx = await verifier.verify(request.headers.authorization, request.id, ['health:read']);

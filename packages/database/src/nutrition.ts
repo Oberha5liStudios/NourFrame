@@ -1,5 +1,5 @@
 import { mutation, type Tx } from './mutation.js';
-import type { DiaryInput, LibraryQuery, SaveFood, SaveTargets } from '@healthos/contracts';
+import type { DiaryCorrection, DiaryInput, LibraryQuery, SaveFood, SaveTargets } from '@healthos/contracts';
 import {
   DomainError,
   prepareFood,
@@ -8,9 +8,9 @@ import {
   sumNutrientsStrict,
   type UserContext,
 } from '@healthos/domain';
-import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { createDatabase } from './repository.js';
-import { foodLogs, libraryFoods, nutritionTargets, progressEntries } from './schema.js';
+import { foodLogs, libraryFoods, nutritionTargets, plannedMeals, mealPlans, progressEntries } from './schema.js';
 
 type DB = ReturnType<typeof createDatabase>['db'];
 const conflict = () => new DomainError('A newer revision exists. Refresh before saving.', 'CONFLICT');
@@ -97,6 +97,38 @@ export class NutritionService {
         .returning({ id: foodLogs.id });
       if (!saved.length) throw conflict();
       return row;
+    });
+  }
+  correctDiary(ctx: UserContext, input: DiaryCorrection) {
+    return mutation(this.db, 'nutrition', ctx, 'diary.correct', input.mutationId, input.id, input, async tx => {
+      const owned = and(eq(foodLogs.id, input.id), eq(foodLogs.userSubject, ctx.subject));
+      const [original] = await tx.select().from(foodLogs).where(owned).for('update');
+      if (!original) throw new DomainError('Diary entry not found.', 'NOT_FOUND');
+      if (original.voidedAt) throw conflict();
+      await tx.update(foodLogs).set({ voidedAt: new Date() }).where(owned);
+      const edit = input.replacement;
+      if (edit) {
+        const inserted = await tx.insert(foodLogs).values({
+          id: input.mutationId, userSubject: ctx.subject, plannedMealId: original.plannedMealId,
+          consumedAt: new Date(edit.consumedAt), nameSnapshot: edit.food.name, portionSnapshot: edit.food.portion,
+          nutrientsSnapshot: scaleNutrients(edit.food.nutrients, edit.servings), servings: String(edit.servings),
+          note: edit.note, sourceSnapshot: edit.food, mealOrigin: original.mealOrigin,
+        }).onConflictDoNothing().returning({ id: foodLogs.id });
+        if (!inserted.length) throw conflict();
+      } else if (original.plannedMealId) {
+        // Removing consumption makes the scheduled meal available to log again.
+        const [meal] = await tx.update(plannedMeals).set({
+          status: 'planned', revision: sql`${plannedMeals.revision} + 1`, updatedAt: new Date(),
+        }).where(and(eq(plannedMeals.id, original.plannedMealId), eq(plannedMeals.userSubject, ctx.subject),
+          eq(plannedMeals.status, 'consumed'), isNull(plannedMeals.removedAt))).returning();
+        if (meal) {
+          const [plan] = await tx.select({ week: mealPlans.weekStartsOn }).from(mealPlans)
+            .where(and(eq(mealPlans.id, meal.mealPlanId), eq(mealPlans.userSubject, ctx.subject)));
+          if (plan) await tx.execute(sql`INSERT INTO plan_push_events(id,user_subject,week)
+            VALUES(gen_random_uuid(),${ctx.subject},${plan.week})`);
+        }
+      }
+      return { voidedLogId: input.id, replacementId: edit ? input.mutationId : null };
     });
   }
   async day(ctx: UserContext, date: string, zone: string) {

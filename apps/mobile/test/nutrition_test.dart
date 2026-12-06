@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:healthos/src/providers.dart';
 import 'package:healthos/src/database/app_database.dart';
 import 'package:healthos/src/nutrition/food.dart';
+import 'package:healthos/src/nutrition/diary_editor.dart';
 import 'package:healthos/src/nutrition/screen.dart';
 import 'package:healthos/src/services/api_service.dart';
 
@@ -98,6 +99,50 @@ void main() {
       expect(() => portions(f, 1, 'cup'), throwsFormatException);
     },
   );
+  test('offline diary corrections replace one snapshot and queue dependent edits in order', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final day = DateTime(2026, 5, 4, 12);
+    await db.logFood(food(), 1, 'serving', day);
+    final original = (await db.diary(day).first).single;
+    final tomorrow = day.add(const Duration(days: 1));
+    final replacement = {
+      'food': {...snapshot(food()), 'name': 'Updated ingredient'},
+      'servings': 2.0, 'consumedAt': tomorrow.toUtc().toIso8601String(), 'note': 'fixture',
+    };
+    await db.correctDiary(original, replacement);
+    expect(await db.diary(day).first, isEmpty);
+    final edited = (await db.diary(tomorrow).first).single;
+    expect(edited.nameSnapshot, 'Updated ingredient');
+    expect(edited.id, isNot(original.id));
+    expect(jsonDecode(edited.nutrientsSnapshotJson)['caloriesKcal'], 480);
+    expect(jsonDecode(edited.nutrientsSnapshotJson)['fiberGrams'], isNull);
+    await expectLater(db.correctDiary(original, null), throwsStateError);
+    await db.correctDiary(edited, null);
+    expect(await db.diary(tomorrow).first, isEmpty);
+    final queue = await db.select(db.syncOutbox).get();
+    expect(queue.map((r) => r.operation), ['diary','correctDiary','correctDiary']);
+    expect(jsonDecode(queue[1].payloadJson)['mutationId'], edited.id);
+    expect(jsonDecode(queue[2].payloadJson)['id'], edited.id);
+  });
+
+  testWidgets('edit an existing planned-food snapshot with unknown nutrients', (tester) async {
+    final entry = LocalFoodLog(id:'fixture', plannedMealId:'planned', consumedAt:DateTime(2026,5,4),
+      nameSnapshot:'Test lunch', portionSnapshot:'one bowl', servings:2,
+      nutrientsSnapshotJson:jsonEncode({'caloriesKcal':400,'proteinGrams':12,'fatGrams':0,'fiberGrams':null}));
+    Json? saved;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder:(context) => Scaffold(body: TextButton(
+      onPressed: () async { saved = await showDialog<Json>(context: context, builder: (_) => DiaryEditor(entry)); },
+      child:const Text('Open entry'))))));
+    await tester.tap(find.text('Open entry'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField,'Servings eaten'),'0.5');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(saved!['servings'], 0.5);
+    expect(saved!['food']['nutrients']['caloriesKcal'],200);
+    expect(saved!['food']['nutrients']['fiberGrams'],isNull);
+  });
   testWidgets('the approved daily targets sync to all five Nutrition indicators', (tester) async {
     final day = DateTime(2026, 5, 4);
     final db = AppDatabase(NativeDatabase.memory());

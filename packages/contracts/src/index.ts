@@ -176,6 +176,17 @@ export const diaryInputSchema = z.object({
   quantity: quantitySchema,
   note: z.string().max(1000).optional(),
 });
+export const diaryCorrectionSchema = z.object({
+  id: uuidSchema,
+  mutationId: uuidSchema,
+  replacement: z.object({
+    food: foodSnapshotSchema,
+    servings: amount,
+    consumedAt: isoInstantSchema,
+    note: z.string().max(1000).nullable(),
+  }).nullable(),
+});
+export type DiaryCorrection = z.infer<typeof diaryCorrectionSchema>;
 export const targetsSchema = z.object({
   mutationId: uuidSchema,
   revision: z.number().int().nonnegative(),

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID as id } from 'node:crypto';
 import { test } from 'node:test';
 import { createMealPlanSchema } from '@healthos/contracts';
-import { createDatabase, PlanningService, PostgresHealthRepository } from '@healthos/database';
+import { createDatabase, NutritionService, PlanningService, PostgresHealthRepository } from '@healthos/database';
 import { HealthService } from '@healthos/domain';
 import { buildApi } from '../dist/app.js';
 import { loadEnvironment } from '@healthos/configuration';
@@ -186,6 +186,23 @@ test('planner transactions, revisions, household groceries and consumed history 
     assert.ok(!(await command('get_weekly_meal_plan', week, chatB)).plans.some(p => p.id === direct.plan.id));
     assert.equal((await health.getFoodDiary(a, date, date)).length, 0);
 
+    const nutrition = new NutritionService(db);
+    const scheduled = direct.meals[0];
+    const logged = await health.consumePlannedMeal(a,{...consumption,plannedMealId:scheduled.id,
+      idempotencyKey:id(),revision:scheduled.revision});
+    const correction = {id:logged.log.id,mutationId:id(),replacement:{servings:0.5,
+      food:{name:'Half a bowl',portion:'One bowl',nutrients:n,verifiedAt:consumption.consumedAt},
+      consumedAt:consumption.consumedAt,note:null}};
+    await nutrition.correctDiary(a,correction);
+    const planAfterEdit = (await command('get_weekly_meal_plan',week)).meals.find(m=>m.id===scheduled.id);
+    assert.equal(planAfterEdit.status,'consumed');
+    assert.equal(planAfterEdit.name,scheduled.name);
+    assert.equal((await health.getFoodDiary(a,date,date))[0].plannedMealId,scheduled.id);
+    await nutrition.correctDiary(a,{id:correction.mutationId,mutationId:id(),replacement:null});
+    const available = (await command('get_weekly_meal_plan',week)).meals.find(m=>m.id===scheduled.id);
+    assert.equal(available.status,'planned');
+    assert.equal(available.revision,planAfterEdit.revision+1);
+    assert.equal((await health.getFoodDiary(a,date,date)).length,0);
   } finally {
     await api.close();
     await close();

@@ -258,6 +258,37 @@ class AppDatabase extends _$AppDatabase {
         });
       });
 
+  SimpleSelectStatement<$PlannerDocumentsTable, PlannerDocument> diaryConflicts(String day) =>
+    select(plannerDocuments)..where((r) => r.kind.equals('diaryConflict') & r.week.equals(day));
+  Future<int> dismissDiaryConflicts(String day) =>
+    (delete(plannerDocuments)..where((r) => r.kind.equals('diaryConflict') & r.week.equals(day))).go();
+
+  Future<void> correctDiary(LocalFoodLog original, Json? replacement) => transaction(() async {
+    // Each edit gets a fresh snapshot ID, so a stale editor cannot overwrite a newer edit.
+    final count = await (delete(localFoodLogs)..where((r) => r.id.equals(original.id))).go();
+    if (count != 1) throw StateError('This entry changed. Reopen it in the meal log.');
+    final key = const Uuid().v4();
+    if (replacement != null) {
+      final food = replacement['food'] as Json;
+      final servings = (replacement['servings'] as num).toDouble();
+      await into(localFoodLogs).insert(original.copyWith(
+        id: key, nameSnapshot: food['name'], portionSnapshot: food['portion'], servings: servings,
+        consumedAt: DateTime.parse(replacement['consumedAt']).toUtc(),
+        nutrientsSnapshotJson: jsonEncode(scale(food['nutrients'], servings)),
+        sourceJson: Value(jsonEncode(food)), note: Value(replacement['note']),
+      ));
+    } else if (original.plannedMealId != null) {
+      await (update(localPlannedMeals)..where((r) =>
+        r.id.equals(original.plannedMealId!) & r.status.equals('consumed'))).write(
+        LocalPlannedMealsCompanion.custom(status: const Constant('planned'),
+          revision: localPlannedMeals.revision + const Constant(1)));
+    }
+    await _queue('correctDiary', key, {
+      'id': original.id, 'mutationId': key, 'replacement': replacement,
+      'originalDay': plannerDate(original.consumedAt),
+    });
+  });
+
   Stream<List<LocalPlannedMeal>> watchMealsForDay(DateTime day) {
     final start = DateTime(day.year, day.month, day.day).toUtc();
     final end = DateTime(day.year, day.month, day.day + 1).toUtc();

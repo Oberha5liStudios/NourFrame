@@ -10,6 +10,7 @@ import '../services/api_service.dart';
 import '../database/app_database.dart';
 import 'food.dart';
 import 'forms.dart';
+import 'diary_editor.dart';
 import 'library.dart';
 
 const leaf = Color(0xff408e54);
@@ -196,6 +197,11 @@ class DaySummary extends ConsumerWidget {
   }
 }
 
+final _diaryConflicts = StreamProvider.family<List<PlannerDocument>, String>((ref, day) {
+  final db = ref.watch(databaseProvider);
+  return db.diaryConflicts(day).watch();
+});
+
 class NutritionScreen extends ConsumerStatefulWidget {
   const NutritionScreen({super.key});
   @override
@@ -340,6 +346,11 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
                 Text(
                   '${attribution(source)}${source['estimated'] == true ? ' · Estimated' : ''}',
                 ),
+              FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'edit'),
+                icon: const Icon(Icons.edit_outlined), label: const Text('Edit logged meal')),
+              TextButton.icon(onPressed: () => Navigator.pop(ctx, 'remove'),
+                icon: const Icon(Icons.delete_outline), label: const Text('Remove from log')),
+              if (entry.note?.isNotEmpty == true) Text(entry.note!),
               for (final e in nutrientLabels.entries)
                 ListTile(
                   dense: true,
@@ -360,6 +371,35 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
       ),
     );
     if (action == null || !mounted) return;
+    if (action == 'edit' || action == 'remove') {
+      Json? replacement;
+      if (action == 'edit') {
+        replacement = await showDialog<Json>(context: context, builder: (_) => DiaryEditor(entry));
+        if (replacement == null) return;
+      } else {
+        final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+          title: const Text('Remove from meal log?'),
+          content: Text(entry.plannedMealId == null
+            ? 'Remove ${entry.nameSnapshot} from your diary and daily totals?'
+            : 'Remove ${entry.nameSnapshot} from your diary and daily totals? The meal will be available in your planner again.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
+          ],
+        ));
+        if (confirmed != true) return;
+      }
+      if (!mounted) return;
+      try {
+        await ref.read(databaseProvider).correctDiary(entry, replacement);
+        if (!mounted) return;
+        if (replacement != null) setState(() => day = DateUtils.dateOnly(DateTime.parse(replacement!['consumedAt']).toLocal()));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(replacement == null ? 'Removed from meal log' : 'Meal log updated')));
+      } on StateError catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
+    }
     final date = action == 'copy' ? await pickDay() : day;
     if (date == null || !mounted) return;
     await add(
@@ -457,6 +497,13 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
             Text(DateFormat.yMMMEd().format(day)),
             const SizedBox(height: 8),
             DaySummary(day: day),
+            if ((ref.watch(_diaryConflicts(plannerDate(day))).value ?? []).isNotEmpty)
+              ListTile(title: const Text('A meal log entry changed on another device. Review the synced diary.'),
+                trailing: TextButton(child: const Text('Dismiss'), onPressed: () async {
+                  final db = ref.read(databaseProvider);
+                  await db.dismissDiaryConflicts(plannerDate(day));
+                })),
+
             const SizedBox(height: 6),
             Card(
               child: Padding(
@@ -491,9 +538,10 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
                                     subtitle: Text(
                                       '${DateFormat.jm().format(row.consumedAt.toLocal())} · ${fmt(row.servings)} × ${row.portionSnapshot}',
                                     ),
-                                    trailing: Text(
-                                      '${fmt(jsonDecode(row.nutrientsSnapshotJson)['caloriesKcal'])} kcal',
-                                    ),
+                                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                                      Text('${fmt(jsonDecode(row.nutrientsSnapshotJson)['caloriesKcal'])} kcal'),
+                                      const Icon(Icons.chevron_right, size: 18),
+                                    ]),
                                     onTap: () => showLog(row),
                                   ),
                               ],

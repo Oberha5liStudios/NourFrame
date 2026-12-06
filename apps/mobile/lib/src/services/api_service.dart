@@ -160,8 +160,9 @@ class ApiService {
       db.syncOutbox,
     )..orderBy([(r) => OrderingTerm.asc(r.rowId)])).get();
     final waitingFiles = <String>{};
+    final changedDiaryDays = <DateTime>{};
     for (final item in queued) {
-      final data = jsonDecode(item.payloadJson) as Json;
+      var data = jsonDecode(item.payloadJson) as Json;
       Json? planned;
       String? voided;
       try {
@@ -187,6 +188,17 @@ class ApiService {
           case 'library':
           case 'diary':
             await _dio.post('/v1/nutrition/${item.operation}', data: data);
+          case 'correctDiary':
+            // An earlier planned-consumption acknowledgement can assign the canonical log ID.
+            final latest = await (db.select(db.syncOutbox)..where((r) => r.id.equals(item.id))).getSingle();
+            data = jsonDecode(latest.payloadJson) as Json;
+            changedDiaryDays.add(DateTime.parse(data['originalDay']));
+            if (data['replacement'] != null) {
+              changedDiaryDays.add(DateTime.parse(data['replacement']['consumedAt']).toLocal());
+            }
+            await _dio.post('/v1/nutrition/diary/correct', data: {
+              'id': data['id'], 'mutationId': data['mutationId'], 'replacement': data['replacement'],
+            });
           case 'targets':
             await _dio.put('/v1/nutrition/targets', data: data);
           case 'createPlan':
@@ -206,6 +218,16 @@ class ApiService {
             continue;
         }
       } on DioException catch (e) {
+        final response = e.response?.data;
+        if (item.operation == 'correctDiary' && response is Map &&
+            ['CONFLICT', 'NOT_FOUND'].contains(response['error'])) {
+          await db.transaction(() async {
+            await (db.delete(db.localFoodLogs)..where((r) => r.id.equals(item.id))).go();
+            await db.putDoc('diary-conflict-${item.id}', 'diaryConflict', data['originalDay'], {});
+            await (db.delete(db.syncOutbox)..where((r) => r.id.equals(item.id))).go();
+          });
+          continue;
+        }
         if (item.operation == 'progressFile' && e.response?.statusCode == 503) {
           waitingFiles.add(data['id']);
           continue;
@@ -288,10 +310,19 @@ class ApiService {
           )..where((r) => r.id.equals(voided!))).go();
         }
         if (planned != null) {
-          await (db.delete(
-            db.localFoodLogs,
-          )..where((e) => e.id.equals(data['idempotencyKey']))).go();
-          await _cacheEntry(db, planned!);
+          final removed = await (db.delete(db.localFoodLogs)
+            ..where((e) => e.id.equals(data['idempotencyKey']))).go();
+          final corrections = await (db.select(db.syncOutbox)
+            ..where((r) => r.operation.equals('correctDiary'))).get();
+          for (final correction in corrections) {
+            final payload = jsonDecode(correction.payloadJson) as Json;
+            if (payload['id'] == data['idempotencyKey']) {
+              payload['id'] = planned!['id'];
+              await (db.update(db.syncOutbox)..where((r) => r.id.equals(correction.id)))
+                  .write(SyncOutboxCompanion(payloadJson: Value(jsonEncode(payload))));
+            }
+          }
+          if (removed != 0) await _cacheEntry(db, planned!);
           await (db.update(db.localPlannedMeals)..where(
                 (e) =>
                     e.id.equals(data['plannedMealId']) &
@@ -314,7 +345,7 @@ class ApiService {
         await pullWeek(db, DateTime.parse(w));
       }
     }
-    final days = {for (final d in [date, ...visibleDays]) DateTime(d.year, d.month, d.day)};
+    final days = {for (final d in [date, ...visibleDays, ...changedDiaryDays]) DateTime(d.year, d.month, d.day)};
     final weeks = {for (final day in days) plannerMonday(day), plannerMonday(DateTime(date.year, date.month, date.day + 7))};
     for (final week in weeks) {
       await pullWeek(db, week);
@@ -378,8 +409,11 @@ class ApiService {
             (r) => r.id.isIn((day['voidedIds'] as List? ?? []).cast<String>()),
           ))
           .go();
+      final corrections = await (db.select(db.syncOutbox)
+        ..where((r) => r.operation.equals('correctDiary'))).get();
+      final hidden = {for (final row in corrections) jsonDecode(row.payloadJson)['id']};
       for (final entry in (day['entries'] as List).cast<Json>()) {
-        await _cacheEntry(db, entry);
+        if (!hidden.contains(entry['id'])) await _cacheEntry(db, entry);
       }
     });
   }

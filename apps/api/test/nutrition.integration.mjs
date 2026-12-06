@@ -59,6 +59,7 @@ test('nutrition routes isolate accounts, preserve immutable snapshots, and repla
   try {
     const docs = (await api.inject({ url: '/openapi.json' })).json();
     assert.ok(docs.paths['/v1/nutrition/diary']?.post);
+    assert.ok(docs.paths['/v1/nutrition/diary/correct']?.post);
     const food = {
       name: 'Synthetic food',
       portion: '100 g',
@@ -124,6 +125,28 @@ test('nutrition routes isolate accounts, preserve immutable snapshots, and repla
       200,
     );
     assert.deepEqual((await call('GET', 'targets', undefined, b)).json(), { targets: null, revision: 0 });
+    const correction = { id: log.id, mutationId: randomUUID(), replacement: {
+      food: { ...food, name: 'Corrected serving' }, servings: 2, consumedAt: log.consumedAt, note: 'fixture',
+    } };
+    assert.equal((await call('POST', 'diary/correct', correction, b)).statusCode, 404);
+    assert.equal((await call('POST', 'diary/correct', correction, token('health:read'))).statusCode, 403);
+    const corrected = await Promise.all([call('POST','diary/correct',correction),call('POST','diary/correct',correction)]);
+    assert.ok(corrected.every(r => r.statusCode === 200));
+    assert.deepEqual(corrected[0].json(),corrected[1].json());
+    const after = (await call('GET',day)).json();
+    assert.equal(after.entries.length,1);
+    assert.equal(after.entries[0].nameSnapshot,'Corrected serving');
+    assert.equal(after.totals.caloriesKcal,400);
+    assert.equal(after.totals.carbohydrateGrams,null);
+    assert.deepEqual(after.voidedIds,[log.id]);
+    const [original] = await db.$client`select name_snapshot from food_logs where id=${log.id}`;
+    assert.equal(original.name_snapshot, food.name);
+    assert.equal((await call('POST','diary/correct',{...correction,mutationId:randomUUID()})).statusCode,409);
+    const remove = {id:correction.mutationId,mutationId:randomUUID(),replacement:null};
+    assert.equal((await call('POST','diary/correct',remove,b)).statusCode,404);
+    assert.equal((await call('POST','diary/correct',remove)).statusCode,200);
+    assert.equal((await call('POST','diary/correct',remove)).statusCode,200);
+    assert.equal((await call('GET',day)).json().entries.length,0);
     assert.equal((await call('GET', 'search?query=peas')).json().status, 'disabled');
     assert.equal((await call('GET', 'barcode/abc')).statusCode, 400);
   } finally {

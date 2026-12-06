@@ -251,6 +251,7 @@ extension PlannerStore on AppDatabase {
                   'planner',
                   'createPlan',
                   'consumePlannedMeal',
+                  'correctDiary',
                 ]),
               )
               ..limit(1))
