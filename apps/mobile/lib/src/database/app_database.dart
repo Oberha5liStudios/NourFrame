@@ -202,6 +202,19 @@ class AppDatabase extends _$AppDatabase {
     },
   );
 
+  Future<void> mergeDailyTargets(Json day) async {
+    final target = await select(dailyTargets).getSingleOrNull();
+    final pending = await (select(syncOutbox)
+          ..where((item) => item.operation.equals('targets'))
+          ..limit(1))
+        .getSingleOrNull();
+    if (pending == null && day['targets'] != null && (target?.revision ?? 0) < day['revision']) {
+      await into(dailyTargets).insertOnConflictUpdate(DailyTarget(
+        id: 1, revision: day['revision'], document: jsonEncode(day['targets']),
+      ));
+    }
+  }
+
   Future<void> saveTargets(Json targets, int revision) => transaction(() async {
     final current = await select(dailyTargets).getSingleOrNull();
     if ((current?.revision ?? 0) != revision) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID as id, sign } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -227,6 +228,69 @@ test('permanent authenticated connector over MCP Streamable HTTP', { skip: !data
     assert.equal((await call('get_nutrition_targets', {})).targets.caloriesKcal, 2200);
     await progress.run(mobile, 'decide_nutrition_proposal', decision);
     assert.equal((await call('get_nutrition_targets', {})).targets.caloriesKcal, 2250);
+  });
+  await t.test('initial and partial targets, revision conflicts, pending proposals, approval and replay', async () => {
+    const get = () => call('get_nutrition_targets', {}, second);
+    const proposal = (targetRevision, changes) => progressWrite({ ...changes, reason: 'Fixture reason', targetRevision });
+    const submit = input => call('propose_nutrition_target_update', input, second);
+    const decide = (p, approve = true) => ({ ...mutation(p.id, p.revision), date, approve });
+    const apply = d => progress.run(other, 'decide_nutrition_proposal', d);
+    const proposedFields = { caloriesKcal: 2110, proteinGrams: 135, carbohydrateGrams: 240, fatGrams: 65, fiberGrams: 29 };
+    const definition = (await client.listTools()).tools.find(tool => tool.name === 'propose_nutrition_target_update');
+    const schema = definition.inputSchema.properties.value;
+    for (const field of Object.keys(proposedFields)) assert.ok(schema.properties[field], field);
+    assert.deepEqual(new Set(schema.required), new Set(['reason', 'targetRevision']));
+    assert.deepEqual(await get(), { targets: null, revision: 0, pendingProposals: [] });
+    await denied('propose_nutrition_target_update', proposal(0, {}), second);
+    await denied('propose_nutrition_target_update', proposal(1, { proteinGrams: 120 }), second);
+    await denied('propose_nutrition_target_update', proposal(0, { fatGrams: -2 }), second);
+    const initial = proposal(0, proposedFields);
+    const [a, replay] = await Promise.all([submit(initial), submit(initial)]);
+    assert.deepEqual(a, replay);
+    const pending = await get();
+    assert.equal(pending.revision, 0); assert.equal(pending.targets, null);
+    assert.deepEqual(pending.pendingProposals.map(p => p.id), [a.id]);
+    assert.equal(pending.pendingProposals[0].value.proteinGrams, 135);
+    assert.ok(!(await call('get_nutrition_targets', {})).pendingProposals.some(p => p.id === a.id));
+    await assert.rejects(progress.run(mobile, 'decide_nutrition_proposal', decide(a)));
+    const competitor = await submit(proposal(0, { fiberGrams: 31 }));
+    const approval = decide(a);
+    const [first, again] = await Promise.all([apply(approval), apply(approval)]);
+    assert.deepEqual(first, again);
+    assert.deepEqual((await get()).targets, proposedFields);
+    const diary = await nutrition.day(other, date, 'UTC');
+    const phoneFixture = JSON.parse(await readFile(new URL('../../mobile/test/fixtures/approved-targets.json', import.meta.url), 'utf8'));
+    assert.deepEqual({ targets: diary.targets, revision: diary.revision }, phoneFixture);
+    assert.deepEqual(diary.entries, []);
+    await assert.rejects(apply(decide(competitor)), /changed/);
+    assert.deepEqual((await get()).pendingProposals.map(p => p.id), [competitor.id]);
+    await apply(decide(competitor, false));
+    assert.deepEqual((await get()).pendingProposals, []);
+    await denied('propose_nutrition_target_update', proposal(0, { proteinGrams: 100 }), second);
+
+    // A personal edit can also win the race. Preserve optional nutrients across a later partial approval.
+    const stale = await submit(proposal(1, { fiberGrams: 32 }));
+    const full = { ...proposedFields, sodiumMg: 1800, fiberMaxGrams: 40 };
+    await nutrition.setTargets(other, { mutationId: id(), revision: 1, targets: full });
+    await assert.rejects(apply(decide(stale)), /changed/);
+    await apply(decide(stale, false));
+    await denied('propose_nutrition_target_update', proposal(2, { fiberGrams: 41 }), second);
+    const partial = await submit(proposal(2, { fatGrams: 0, proteinGrams: 145 }));
+    const before = await get(); assert.deepEqual(before.targets, full);
+    const decision = decide(partial);
+    await apply(decision); await apply(decision);
+    const final = await get();
+    assert.deepEqual(final, { revision: 3, targets: { ...full, proteinGrams: 145, fatGrams: 0 }, pendingProposals: [] });
+  });
+  await t.test('initial macro-only approval leaves unspecified targets unknown', async () => {
+    const fresh = { ...mobile, subject: id() };
+    await accounts.setAssistant(fresh, true);
+    const newcomer = await connect(fresh, scopes);
+    const input = progressWrite({ fiberGrams: 30, reason: 'Fixture fiber goal', targetRevision: 0 });
+    const p = await call('propose_nutrition_target_update', input, newcomer);
+    await progress.run(fresh, 'decide_nutrition_proposal', { ...mutation(p.id, 1), date, approve: true });
+    const saved = await call('get_nutrition_targets', {}, newcomer);
+    assert.deepEqual(saved.targets, { caloriesKcal: null, proteinGrams: null, carbohydrateGrams: null, fatGrams: null, fiberGrams: 30 });
   });
   await t.test('save_coaching_review stores a single assistant-authored review', async () => {
     const input = progressWrite({ observations: 'Fixture observation', nutrition: 'Fixture recommendation' });

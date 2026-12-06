@@ -345,25 +345,7 @@ class ApiService {
       },
     )).data!;
     await db.transaction(() async {
-      final target = await db.select(db.dailyTargets).getSingleOrNull();
-      final pendingTarget =
-          await (db.select(db.syncOutbox)
-                ..where((e) => e.operation.equals('targets'))
-                ..limit(1))
-              .getSingleOrNull();
-      if (pendingTarget == null &&
-          day['targets'] != null &&
-          (target?.revision ?? 0) < day['revision']) {
-        await db
-            .into(db.dailyTargets)
-            .insertOnConflictUpdate(
-              DailyTarget(
-                id: 1,
-                revision: day['revision'],
-                document: jsonEncode(day['targets']),
-              ),
-            );
-      }
+      await db.mergeDailyTargets(day);
       await (db.delete(db.localFoodLogs)..where(
             (r) => r.id.isIn((day['voidedIds'] as List? ?? []).cast<String>()),
           ))

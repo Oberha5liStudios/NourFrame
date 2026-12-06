@@ -38,6 +38,10 @@ const _labels = <String, String>{
   'milestones': 'Upcoming milestones',
   'questions': 'Follow-up questions',
   'caloriesKcal': 'Suggested daily target (kcal)',
+  'proteinGrams': 'Protein (g/day)',
+  'carbohydrateGrams': 'Carbohydrates (g/day)',
+  'fatGrams': 'Fat (g/day)',
+  'fiberGrams': 'Fiber (g/day)',
   'reason': 'Reason',
   'mode': 'Goal',
   'dayType': 'Day type',
@@ -46,6 +50,7 @@ const _labels = <String, String>{
   'complete': 'Diary marked complete',
   'eligible': 'Eligible for calorie suggestions',
 };
+const _proposalKeys = ['caloriesKcal', 'proteinGrams', 'carbohydrateGrams', 'fatGrams', 'fiberGrams'];
 const _fields = {
   'Weight': ['weight', 'note'],
   'Composition': [
@@ -90,7 +95,7 @@ const _fields = {
     'milestones',
     'questions',
   ],
-  'Target proposal': ['caloriesKcal', 'reason'],
+  'Target proposal': [..._proposalKeys, 'reason'],
   'Diary day': <String>[],
 };
 const _numbers = <String, (double, double)>{
@@ -118,6 +123,11 @@ const _numbers = <String, (double, double)>{
   'trainingCalories': (1500, 6500),
   'restCalories': (1500, 6500),
   'caloriesKcal': (1500, 6500),
+  'proteinGrams': (0, double.infinity),
+  'carbohydrateGrams': (0, double.infinity),
+  'fatGrams': (0, double.infinity),
+  'fiberGrams': (0, double.infinity),
+
 };
 const _integers = {
   'steps',
@@ -348,13 +358,13 @@ class _EditorState extends ConsumerState<_Editor> {
         if (type == 'Target proposal') {
           final target = await db.select(db.dailyTargets).getSingleOrNull();
           require(
-            target != null && v['reason'] != null && v['caloriesKcal'] != null,
-            'Set a daily calorie target and enter the proposed target and reason.',
+            v['reason'] != null && _proposalKeys.any(v.containsKey),
+            'Enter a proposed target and a reason.',
           );
-          v['targetRevision'] = target!.revision;
-          final base = jsonDecode(target.document)['caloriesKcal'];
+          v['targetRevision'] = target?.revision ?? 0;
+          final base = target == null ? null : jsonDecode(target.document)['caloriesKcal'];
           require(
-            base != null && (base - v['caloriesKcal']).abs() <= 100,
+            base == null || v['caloriesKcal'] == null || (base - v['caloriesKcal']).abs() <= 100,
             'Choose a change of up to 100 kcal/day.',
           );
         }

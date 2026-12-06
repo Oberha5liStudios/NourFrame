@@ -1,0 +1,10 @@
+{
+  "revision": 1,
+  "targets": {
+    "caloriesKcal": 2110,
+    "proteinGrams": 135,
+    "carbohydrateGrams": 240,
+    "fatGrams": 65,
+    "fiberGrams": 29
+  }
+}

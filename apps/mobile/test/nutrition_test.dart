@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,31 @@ void main() {
       expect(() => portions(f, 1, 'cup'), throwsFormatException);
     },
   );
+  testWidgets('the approved daily targets sync to all five Nutrition indicators', (tester) async {
+    final day = DateTime(2026, 5, 4);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final target = await tester.runAsync(() async {
+      final response = jsonDecode(await File('test/fixtures/approved-targets.json').readAsString()) as Json;
+      await db.mergeDailyTargets(response);
+      await db.mergeDailyTargets({'revision': 0, 'targets': null});
+      return db.select(db.dailyTargets).getSingle();
+    });
+    expect(target!.revision, 1);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        targetsProvider.overrideWith((_) => Stream.value(target)),
+        diaryProvider(day).overrideWith((_) => Stream.value([])),
+      ],
+      child: MaterialApp(home: Scaffold(body: DaySummary(day: day))),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('/ 2110 kcal'), findsOneWidget);
+    for (final grams in [135, 240, 65, 29]) {
+      expect(find.textContaining(' / $grams g'), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('opens the interactive food library from Nutrition', (
     tester,
   ) async {

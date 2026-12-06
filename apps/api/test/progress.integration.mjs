@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { randomUUID as id } from "node:crypto";
 import { test } from "node:test";
@@ -73,6 +74,22 @@ test("progress isolates accounts, separates planned intake, versions weigh-ins a
     fiberGrams: null,
   };
   try {
+    const phoneFixture = JSON.parse(await readFile(new URL("../../mobile/test/fixtures/approved-targets.json", import.meta.url), "utf8"));
+    const initial = write({ ...phoneFixture.targets, targetRevision: 0, reason: "Fixture targets" });
+    const submitted = await post("propose_nutrition_target_update", initial, "other");
+    assert.equal(submitted.statusCode, 200);
+    const mobileDay = () => api.inject({
+      method: "GET", url: "/v1/nutrition/day", query,
+      headers: { authorization: "other" },
+    });
+    assert.equal((await mobileDay()).json().targets, null);
+    const accept = { id: initial.id, mutationId: id(), revision: 1, date, approve: true };
+    assert.equal((await post("decide_nutrition_proposal", accept, "other")).statusCode, 200);
+    const synced = await mobileDay();
+    assert.equal(synced.statusCode, 200);
+    assert.deepEqual({ targets: synced.json().targets, revision: synced.json().revision }, phoneFixture);
+    assert.deepEqual(synced.json().entries, []);
+
     const w = write({
       kilograms: 81.4,
       measuredAt: instant,
