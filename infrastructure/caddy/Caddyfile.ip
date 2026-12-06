@@ -18,6 +18,7 @@ https://{$API_DOMAIN} {
 	map {http.request.orig_uri.path} {mcp_stage} {
 		~^/mcp/?$ transport
 		/mcp/ready readiness
+		~^/mcp/ping/?$ ping
 		~^/\.well-known/oauth-protected-resource(/mcp)?$ resource
 		~^/\.well-known/(oauth-authorization-server|openid-configuration)(/realms/healthos)?$ issuer
 		/realms/healthos/.well-known/openid-configuration issuer
@@ -82,6 +83,11 @@ https://{$API_DOMAIN} {
 
 	handle /mcp/ready {
 		rewrite * /ready
+		reverse_proxy mcp:3001
+	}
+	@ping path /mcp/ping /mcp/ping/
+	handle @ping {
+		rewrite * /mcp/ping
 		reverse_proxy mcp:3001
 	}
 	@assistant path /mcp /mcp/

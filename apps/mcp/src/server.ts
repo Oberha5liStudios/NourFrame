@@ -24,7 +24,7 @@ import { createDatabase, ProgressService, PlanningService, NutritionService, Pos
 import { FoodProviders } from '@healthos/domain';
 import { DomainError, HealthService, type UserContext } from '@healthos/domain';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { registerPublicPing, serveMcpPost } from './mcp-http.js';
 import Fastify from 'fastify';
 import { z } from 'zod';
 import { scopedTools } from './scoped-tools.js';
@@ -307,6 +307,7 @@ function createMcpServer() {
 const app = Fastify({ logger: { level: environment.LOG_LEVEL }, trustProxy: (_address, hop) => hop === 0, logController:new Fastify.LogController({disableRequestLogging:true}) });
 
 await app.register(rateLimit,{max:120,timeWindow:'1 minute'});
+registerPublicPing(app);
 app.get('/ready',async()=>accounts.ready());
 app.get('/health', async () => ({ status: 'ok' }));
 const resourceMetadataUrl = new URL('/.well-known/oauth-protected-resource/mcp', environment.MCP_RESOURCE_URL).href;
@@ -331,12 +332,7 @@ app.all('/mcp', {
   try {
     const ctx = await verifier.verify(request.headers.authorization, request.id);
     if (request.method !== 'POST') return reply.code(405).header('Allow', 'POST').send();
-    const server = createMcpServer();
-    const transport = new StreamableHTTPServerTransport({});
-    await server.connect(transport);
-    reply.raw.once('close', () => void server.close());
-    reply.hijack();
-    await context.run(ctx, () => transport.handleRequest(request.raw, reply.raw, request.body));
+    await context.run(ctx, () => serveMcpPost(createMcpServer(), request, reply));
   } catch (error) {
     if (error instanceof AuthenticationError) {
       const status = error.code === 'invalid_token' ? 401 : 403;

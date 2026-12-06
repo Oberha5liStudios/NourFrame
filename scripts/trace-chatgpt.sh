@@ -15,7 +15,7 @@ for line in sys.stdin:
         except ValueError:
             continue
         stage = record.get("mcp_stage")
-        if stage in {"authorize", "signin", "consent", "required_action", "token", "transport", "resource", "issuer", "registration"}:
+        if stage in {"authorize", "signin", "consent", "required_action", "token", "transport", "ping", "resource", "issuer", "registration"}:
             callback = record.get("oauth_callback")
             result = " callback=" + callback if callback in ("none", "code", "error") else ""
             status = record.get("status")

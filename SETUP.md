@@ -284,6 +284,10 @@ flutter build apk --debug --dart-define=AUTH_DEV_BYPASS=false \
   --dart-define="KEYCLOAK_ISSUER=$origin/realms/healthos"
 ```
 
+### Test ChatGPT connectivity without signing in
+
+Create a separate custom MCP plugin named **NourFrame Ping**. Choose **Server URL**, enter the public MCP origin followed by `/mcp/ping`, and set **Authentication** to **None**. In a new chat, select **NourFrame Ping** and ask it to call `ping`. A successful tool call returns `pong`. On the IP deployment, `./scripts/trace-chatgpt.sh` shows incoming requests to this endpoint as `ping`. The meal planner uses the separate OAuth endpoint at `/mcp`.
+
 ### Connect ChatGPT to the meal planner
 
 The server operator runs this once when creating a shared ChatGPT plugin. From the deployed checkout on the Droplet:
