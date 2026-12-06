@@ -11,7 +11,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../database/app_database.dart';
 import '../nutrition/food.dart';
-import '../nutrition/screen.dart' show BrandMark, FoodThumbnail, leaf;
+import '../branding.dart';
+import '../nutrition/screen.dart' show FoodThumbnail, leaf;
 import '../providers.dart';
 import '../services/push_service.dart' show pushAvailable;
 import '../services/notification_service.dart';

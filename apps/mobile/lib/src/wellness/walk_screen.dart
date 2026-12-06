@@ -1,3 +1,4 @@
+import '../branding.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -36,7 +37,9 @@ class _WalkPageState extends ConsumerState<WalkPage> {
         .where((w) => !w.measuredAt.isAfter(DateTime.now()))
         .lastOrNull;
     return Scaffold(
-      appBar: AppBar(title: const Text('Walks')),
+      appBar: AppBar(title: const Row(mainAxisSize: MainAxisSize.min, children: [
+        SunriseBowl(size: 28), SizedBox(width: 8), Text('Walks'),
+      ])),
       body: ListenableBuilder(
         listenable: recorder,
         child: WalkSummary(

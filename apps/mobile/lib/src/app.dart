@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'branding.dart';
 import 'services/auth_service.dart';
 import 'account/native_sign_in.dart';
 import 'account/privacy.dart';
@@ -86,7 +87,7 @@ class HealthOsApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     NotificationService.instance.onRoute=(path)=>_router.go(path);
-    const seed = Color(0xFF28854B);
+    const seed = tambleGreen;
     return MaterialApp.router(
       title: 'Tamble',
       debugShowCheckedModeBanner: false,
@@ -176,9 +177,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Spacer(),
-              const Icon(Icons.spa_rounded, color: Color(0xFF28854B), size: 52),
-              const SizedBox(height: 20),
-              Text('Tamble', style: Theme.of(context).textTheme.displaySmall?.copyWith(color: const Color(0xff17261e), fontWeight: FontWeight.w800)),
+              const BrandMark(height: 58),
               const SizedBox(height: 12),
               Text('Your nutrition, plans, and progress — private, connected, and available offline.', style: Theme.of(context).textTheme.titleMedium?.copyWith(color: const Color(0xff53655a), height: 1.4)),
               const Spacer(),

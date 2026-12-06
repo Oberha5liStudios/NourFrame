@@ -26,7 +26,7 @@ void main() {
     for (final mode in [Brightness.dark, Brightness.light, Brightness.dark]) {
       dispatcher.platformBrightnessTestValue = mode;
       await tester.pumpAndSettle();
-      final context = tester.element(find.text('Tamble'));
+      final context = tester.element(find.bySemanticsLabel('Tamble'));
       expect(Theme.of(context).brightness, Brightness.light);
       expect(
         context.findAncestorWidgetOfExactType<Material>()!.color,

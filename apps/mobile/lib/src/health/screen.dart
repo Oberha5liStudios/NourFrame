@@ -14,7 +14,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../nutrition/food.dart';
 import '../providers.dart' show progressWeightsProvider;
-import '../nutrition/screen.dart' show BrandMark, leaf;
+import '../branding.dart';
+import '../nutrition/screen.dart' show leaf;
 import 'controller.dart';
 import 'data.dart';
 part 'connections.dart';

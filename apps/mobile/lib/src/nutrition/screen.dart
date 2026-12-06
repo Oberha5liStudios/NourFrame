@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:dio/dio.dart';
 
+import '../branding.dart';
 import '../providers.dart';
 import '../services/api_service.dart';
 import '../database/app_database.dart';
@@ -13,7 +14,7 @@ import 'forms.dart';
 import 'diary_editor.dart';
 import 'library.dart';
 
-const leaf = Color(0xff408e54);
+const leaf = tambleGreen;
 
 class FoodThumbnail extends StatelessWidget {
   const FoodThumbnail({this.url, super.key});
@@ -41,34 +42,6 @@ class FoodThumbnail extends StatelessWidget {
       ),
     );
   }
-}
-
-class BrandMark extends StatelessWidget {
-  const BrandMark({super.key});
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Transform.rotate(
-        angle: .34,
-        child: const Row(
-          children: [
-            Icon(Icons.eco_rounded, color: leaf, size: 20),
-            Icon(Icons.eco_rounded, color: Color(0xff79bf87), size: 16),
-          ],
-        ),
-      ),
-      const SizedBox(width: 5),
-      const Text(
-        'Tamble',
-        style: TextStyle(
-          fontWeight: FontWeight.w800,
-          fontSize: 19,
-          letterSpacing: -.7,
-        ),
-      ),
-    ],
-  );
 }
 
 class DaySummary extends ConsumerWidget {

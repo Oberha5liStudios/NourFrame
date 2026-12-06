@@ -135,8 +135,8 @@ class WalkRecorder extends ChangeNotifier {
               notificationText: 'Tap to return to your walk.',
               notificationChannelName: 'Walk recording',
               notificationIcon: AndroidResource(
-                name: 'ic_launcher',
-                defType: 'mipmap',
+                name: 'tamble_notification',
+                defType: 'drawable',
               ),
               enableWakeLock: true,
               setOngoing: true,

@@ -17,7 +17,7 @@ import 'package:path_provider/path_provider.dart';
 import '../database/app_database.dart';
 import '../providers.dart';
 import '../nutrition/food.dart';
-import '../nutrition/screen.dart' show BrandMark;
+import '../branding.dart';
 import '../services/notification_service.dart';
 import 'model.dart';
 import '../health/controller.dart';

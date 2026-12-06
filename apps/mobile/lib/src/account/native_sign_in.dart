@@ -1,3 +1,4 @@
+import '../branding.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -166,7 +167,7 @@ class _NativeSignInState extends State<NativeSignIn> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tamble'),
+        title: const BrandMark(height: 30),
         leading: IconButton(
           tooltip: 'Back',
           onPressed: () => finish(null),

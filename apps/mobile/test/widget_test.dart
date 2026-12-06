@@ -35,7 +35,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Tamble'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tamble'), findsOneWidget);
     expect(find.text('Sign in securely'), findsOneWidget);
   });
 

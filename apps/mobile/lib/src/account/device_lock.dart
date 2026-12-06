@@ -1,3 +1,4 @@
+import '../branding.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
@@ -170,11 +171,7 @@ class _DeviceLockGateState extends State<DeviceLockGate>
                 if (enabled == null && error == null)
                   const CircularProgressIndicator()
                 else ...[
-                  const Icon(
-                    Icons.fingerprint,
-                    size: 56,
-                    color: Color(0xff267949),
-                  ),
+                  const SunriseBowl(size: 64),
                   const SizedBox(height: 16),
                   Text(
                     'Tamble is locked',
