@@ -284,6 +284,16 @@ flutter build apk --debug --dart-define=AUTH_DEV_BYPASS=false \
   --dart-define="KEYCLOAK_ISSUER=$origin/realms/healthos"
 ```
 
+### Enable HTTPS on nourframe.com alongside the IP deployment
+
+With the A records for `api.nourframe.com`, `auth.nourframe.com`, and `mcp.nourframe.com` pointing at the Droplet and inbound TCP 80 and 443 available, run this in the Droplet console:
+
+```sh
+cd /root/NourFrame && git pull --ff-only && ./scripts/enable-domain-https.sh
+```
+
+The command validates Caddy’s configuration, updates its config-file selection in `.env`, applies the change to Caddy and verifies public HTTPS for the API readiness endpoint, the realm metadata and the protected MCP endpoint. HTTP 401 is expected for the anonymous MCP check. Issuer and resource metadata still use the existing IP until the separate OAuth and Android hostname migration.
+
 ### Test ChatGPT connectivity without signing in
 
 Create a separate custom MCP plugin named **NourFrame Ping**. Choose **Server URL**, enter the public MCP origin followed by `/mcp/ping`, and set **Authentication** to **None**. In a new chat, select **NourFrame Ping** and ask it to call `ping`. A successful tool call returns `pong`. On the IP deployment, `./scripts/trace-chatgpt.sh` shows incoming requests to this endpoint as `ping`. The meal planner uses the separate OAuth endpoint at `/mcp`.

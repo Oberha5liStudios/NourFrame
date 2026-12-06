@@ -1,0 +1,3 @@
+# Add the public names while the mobile app and token issuer still use the IP.
+import Caddyfile.ip
+import domains.caddy api.nourframe.com mcp.nourframe.com auth.nourframe.com

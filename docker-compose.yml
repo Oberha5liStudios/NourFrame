@@ -20,6 +20,8 @@ services:
       ACME_EMAIL: ${ACME_EMAIL}
     volumes:
       - ${CADDY_CONFIG_FILE:-./infrastructure/caddy/Caddyfile}:/etc/caddy/Caddyfile:ro
+      - ./infrastructure/caddy/Caddyfile.ip:/etc/caddy/Caddyfile.ip:ro
+      - ./infrastructure/caddy/domains.caddy:/etc/caddy/domains.caddy:ro
       - caddy-data:/data
       - caddy-config:/config
     networks: [edge]

@@ -1,0 +1,32 @@
+{args[0]} {
+  encode zstd gzip
+  reverse_proxy api:3000
+}
+
+{args[1]} {
+  encode zstd gzip
+  rewrite /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp
+  reverse_proxy mcp:3001
+}
+
+{args[2]} {
+  encode zstd gzip
+  @oauthMetadata path /.well-known/oauth-authorization-server /.well-known/oauth-authorization-server/realms/healthos /realms/healthos/.well-known/oauth-authorization-server
+  handle @oauthMetadata {
+    rewrite * /.well-known/oauth-authorization-server/realms/healthos
+    reverse_proxy chatgpt-registration:3002
+  }
+  @issuerAlias path /.well-known/openid-configuration /.well-known/openid-configuration/realms/healthos
+  rewrite @issuerAlias /realms/healthos/.well-known/openid-configuration
+  @register {
+    method POST
+    path /realms/healthos/clients-registrations/openid-connect
+    header !Authorization
+  }
+  handle @register {
+    reverse_proxy chatgpt-registration:3002
+  }
+  handle {
+    reverse_proxy keycloak:8080
+  }
+}
