@@ -33,15 +33,54 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
-docker run -d --name "$tunnel" --network "$network" "$cloudflared" tunnel --no-autoupdate --protocol http2 --metrics 127.0.0.1:0 --url "http://$planner:3001" >/dev/null
+# Only retry provisioning. Once a hostname is assigned, OAuth must use that same origin.
 origin=''
-for ((i=0; i<60; i++)); do
-  origin="$(docker logs "$tunnel" 2>&1 | sed -nE 's,.*(https://[a-z0-9-]+\.trycloudflare\.com)([[:space:]].*)?$,\1,p' | head -1)"
-  [[ -z "$origin" ]] || break
-  if [[ "$(docker inspect -f '{{.State.Running}}' "$tunnel")" != true ]]; then break; fi
-  sleep 1
+hostname_pattern='(https://[a-z0-9-]+[.]trycloudflare[.]com)/?([[:space:]|"]|$)'
+status_pattern='([Ss]tatus([ _-]?[Cc]ode)?|HTTP/[^ ]+|HTTP)[" :=]+([1-5][0-9][0-9])([^0-9]|$)'
+wait_for_hostname() {
+  local logs state status candidate i
+  for ((i=0; i<=60; i++)); do
+    # Read state first so an exited process's final error is in the log snapshot.
+    state="$(docker inspect -f '{{.State.Status}} (exit {{.State.ExitCode}})' "$tunnel")" || return 2
+    logs="$(docker logs --tail 120 "$tunnel" 2>&1)" || { echo 'Could not read cloudflared startup logs.' >&2; return 2; }
+    if [[ "$state" = running* && "$logs" =~ $hostname_pattern ]]; then
+      candidate="${BASH_REMATCH[1]}"
+      if [[ "$candidate" != 'https://api.trycloudflare.com' ]]; then origin="$candidate"; return 0; fi
+    fi
+    if [[ "$logs" =~ $status_pattern ]]; then
+      status="${BASH_REMATCH[3]}"
+      echo "Cloudflare hostname request returned HTTP $status." >&2
+      if [[ "$status" = 429 || "$status" = 408 || "$status" = 5?? ]]; then return 1; fi
+      return 2
+    fi
+    if [[ "$state" != running* || "$i" = 60 ]]; then
+      echo "No hostname after ${i}s. cloudflared container state: $state." >&2
+      case "$logs" in
+        *"no such host"*|*"server misbehaving"*) echo 'DNS lookup failed while contacting Cloudflare.' >&2 ;;
+        *"x509:"*) echo 'TLS certificate verification failed while contacting Cloudflare.' >&2; return 2 ;;
+        *"i/o timeout"*|*"deadline exceeded"*) echo 'The request to Cloudflare timed out.' >&2 ;;
+        *"connection refused"*|*"connection reset"*) echo 'The connection to Cloudflare was refused or reset.' >&2 ;;
+        *"flag provided but not defined"*|*"Incorrect Usage"*) echo 'cloudflared rejected the startup arguments.' >&2; return 2 ;;
+      esac
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+for attempt in 1 2 3; do
+  echo "Requesting a Cloudflare hostname (attempt $attempt of 3)..."
+  docker run -d --name "$tunnel" --network "$network" "$cloudflared" tunnel --no-autoupdate --protocol http2 --metrics 127.0.0.1:0 --url "http://$planner:3001" >/dev/null
+  if wait_for_hostname; then break; else result=$?; fi
+  if [[ "$result" != 1 || "$attempt" = 3 ]]; then
+    echo 'Tunnel startup stopped before OAuth discovery.' >&2
+    exit 1
+  fi
+  docker rm -f "$tunnel" >/dev/null
+  delay=$(( 60 * attempt ))
+  echo "Retrying in ${delay}s. Leave this console open."
+  sleep "$delay"
 done
-[[ -n "$origin" ]] || { echo 'Cloudflare did not assign a hostname. If it rate-limited the request, wait and rerun.' >&2; exit 1; }
 deadline=$(( $(date +%s) + 2700 ))
 "${compose[@]}" run -d --no-deps --name "$planner" \
   -e "NOURFRAME_TRIAL_CLIENT_ID=$id" -e "NOURFRAME_TRIAL_EXPIRES=$(( deadline * 1000 ))" \
