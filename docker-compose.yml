@@ -15,6 +15,7 @@ services:
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
       API_DOMAIN: ${API_DOMAIN}
+      CADDY_IP_ADDRESS: ${CADDY_IP_ADDRESS:-${API_DOMAIN}}
       MCP_DOMAIN: ${MCP_DOMAIN}
       AUTH_DOMAIN: ${AUTH_DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL}
@@ -80,6 +81,8 @@ services:
     image: nourframe-mcp:${RELEASE_TAG:-local}
     environment:
       <<: *app-environment
+      KEYCLOAK_AUDIENCE: ${MCP_TOKEN_AUDIENCE:-${KEYCLOAK_AUDIENCE}}
+      NOURFRAME_DOMAIN_PLANNER: ${NOURFRAME_DOMAIN_PLANNER:-false}
       USDA_API_KEY: ${USDA_API_KEY:-}
     networks: [edge, data]
     depends_on:
@@ -227,6 +230,7 @@ services:
     command: ["node", "/workspace/apps/mcp/chatgpt-registration.mjs"]
     read_only: true
     environment:
+      NOURFRAME_DOMAIN_PLANNER: ${NOURFRAME_DOMAIN_PLANNER:-false}
       KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER}
       MCP_RESOURCE_URL: ${MCP_RESOURCE_URL}
     volumes:

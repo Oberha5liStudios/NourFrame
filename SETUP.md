@@ -294,6 +294,14 @@ cd /root/NourFrame && git pull --ff-only && ./scripts/enable-domain-https.sh
 
 The command validates Caddy’s configuration, updates its config-file selection in `.env`, applies the change to Caddy and verifies public HTTPS for the API readiness endpoint, the realm metadata and the protected MCP endpoint. HTTP 401 is expected for the anonymous MCP check. Issuer and resource metadata still use the existing IP until the separate OAuth and Android hostname migration.
 
+### Switch the existing realm to the permanent NourFrame hostnames
+
+After all three HTTPS checks pass, run `cd /root/NourFrame && git pull --ff-only && ./scripts/switch-domain-oauth.py` on the Droplet. This stages the new environment, builds the planner image, briefly restarts the affected services, provisions the persistent ChatGPT client, and checks public OAuth discovery. On success it saves the domain configuration to the private `.env`. The existing Keycloak realm, database and account IDs continue to back both Android and ChatGPT.
+
+Create a fresh **NourFrame** custom MCP connector using `https://mcp.nourframe.com/mcp`, **OAuth → Auto-discover** and **Client Identifier Metadata Document (CIMD)**. Keycloak handles the exact ChatGPT callback, S256 PKCE, consent and token refresh at `https://auth.nourframe.com/realms/healthos`. This deployment uses the pinned ChatGPT public client and grants meal-planning tools to opted-in accounts. The operator registration window described below applies to the separate DCR configuration.
+
+Install the updated Android preview over the existing app and sign in again with the same account. The preview uses `API_BASE_URL=https://api.nourframe.com` and `KEYCLOAK_ISSUER=https://auth.nourframe.com/realms/healthos`. Its database filename still resolves to the same account’s previous on-device diary and sync outbox. Re-enable fingerprint sign-in if prompted. Use the new connector to read a known dinner before testing further writes.
+
 ### Test ChatGPT connectivity without signing in
 
 Create a separate custom MCP plugin named **NourFrame Ping**. Choose **Server URL**, enter the public MCP origin followed by `/mcp/ping`, and set **Authentication** to **None**. In a new chat, select **NourFrame Ping** and ask it to call `ping`. A successful tool call returns `pong`. On the IP deployment, `./scripts/trace-chatgpt.sh` shows incoming requests to this endpoint as `ping`. The meal planner uses the separate OAuth endpoint at `/mcp`.

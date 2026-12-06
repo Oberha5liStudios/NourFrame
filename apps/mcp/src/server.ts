@@ -30,12 +30,17 @@ import { z } from 'zod';
 import { scopedTools } from './scoped-tools.js';
 import { registerTrialExchange, trialScopes, trialTools } from './planner-trial.js';
 
-import { verifyChatgptClient } from './trial-discovery.js';
+import { chatgptClient, verifyChatgptClient } from './trial-discovery.js';
 
 const environment = loadEnvironment();
 const trialClient = process.env.NOURFRAME_TRIAL_CLIENT_ID;
 const discovery = process.env.NOURFRAME_TRIAL_DISCOVERY === 'true';
 if (discovery && !trialClient) throw Error('Discovery trial requires a dedicated planner client');
+const permanentPlanner = process.env.NOURFRAME_DOMAIN_PLANNER === 'true' && !trialClient;
+if (permanentPlanner && (environment.AUTH_DEV_BYPASS || environment.KEYCLOAK_AUDIENCE !== environment.MCP_RESOURCE_URL)) {
+  throw Error('The domain planner requires a dedicated token audience');
+}
+const plannerOnly = Boolean(trialClient) || permanentPlanner;
 const trialExpires = Number(process.env.NOURFRAME_TRIAL_EXPIRES);
 if (trialClient && (!/^nourframe-trial-[0-9a-f]{32}$/.test(trialClient) || environment.AUTH_DEV_BYPASS ||
     environment.KEYCLOAK_AUDIENCE !== environment.MCP_RESOURCE_URL || !Number.isSafeInteger(trialExpires) ||
@@ -54,7 +59,7 @@ const providers = new FoodProviders();
 function createMcpServer() {
   const server = new McpServer({ name: 'healthos', title: 'NourFrame', version: '0.3.0' });
 
-  const register = scopedTools(server, () => context.getStore(), resourceMetadataUrl, trialClient ? trialTools : undefined);
+  const register = scopedTools(server, () => context.getStore(), resourceMetadataUrl, plannerOnly ? trialTools : undefined);
 
   register(
     'create_weekly_meal_plan', 'plans:write',
@@ -330,7 +335,7 @@ const resourceMetadata = async () => ({
   resource_name: 'NourFrame',
   resource: environment.MCP_RESOURCE_URL,
   authorization_servers: [discovery ? new URL(environment.MCP_RESOURCE_URL).origin : environment.KEYCLOAK_ISSUER],
-  scopes_supported: trialClient ? trialScopes : ['health:read', 'health:write', 'plans:read', 'plans:write'],
+  scopes_supported: plannerOnly ? trialScopes : ['health:read', 'health:write', 'plans:read', 'plans:write'],
   bearer_methods_supported: ['header'],
 });
 app.get('/.well-known/oauth-protected-resource/mcp', resourceMetadata);
@@ -347,7 +352,7 @@ app.all('/mcp', {
 }, async (request, reply) => {
   try {
     const ctx = await verifier.verify(request.headers.authorization, request.id);
-    if (trialClient && ctx.clientId !== trialClient) throw new AuthenticationError('Wrong planner client', 'invalid_token');
+    if (plannerOnly && ctx.clientId !== (trialClient || chatgptClient)) throw new AuthenticationError('Wrong planner client', 'invalid_token');
     if (request.method !== 'POST') return reply.code(405).header('Allow', 'POST').send();
     await context.run(ctx, () => serveMcpPost(createMcpServer(), request, reply, Boolean(trialClient)));
   } catch (error) {

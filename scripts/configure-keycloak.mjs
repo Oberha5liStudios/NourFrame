@@ -101,6 +101,50 @@ async function enableAssistantRefresh(client, scopeId) {
   const role = await admin('/roles/offline_access');
   await admin(path + '/scope-mappings/realm', 'POST', [role]);
 }
+if (process.argv[2] === '--domain-planner') {
+  const id = 'https://chatgpt.com/oauth/client.json';
+  const callback = 'https://chatgpt.com/connector_platform_oauth_redirect';
+  const published = await request(id);
+  if (published.client_id !== id || !published.redirect_uris?.includes(callback) ||
+      !published.token_endpoint_auth_methods_supported?.includes('none') ||
+      !published.grant_types?.includes('authorization_code') || !published.response_types?.includes('code'))
+    throw Error('Could not verify the ChatGPT client metadata and public PKCE callback');
+  const resource = new URL(env.MCP_RESOURCE_URL);
+  if (resource.protocol !== 'https:' && resource.hostname !== '127.0.0.1') throw Error('Expected an HTTPS planner resource');
+  const find = async () => (await admin('/clients?clientId=' + encodeURIComponent(id))).find(c => c.clientId === id);
+  const existing = await find();
+  const marker = 'nourframe.managed.planner';
+  if (existing && existing.attributes?.[marker] !== 'true') throw Error('The ChatGPT client ID is already assigned to another client');
+  const config = {
+    clientId: id, name: 'NourFrame meal planner', protocol: 'openid-connect', publicClient: true,
+    standardFlowEnabled: true, directAccessGrantsEnabled: false, implicitFlowEnabled: false, serviceAccountsEnabled: false,
+    consentRequired: true, fullScopeAllowed: false, redirectUris: [callback],
+    attributes: { [marker]: 'true', 'pkce.code.challenge.method': 'S256', 'use.refresh.tokens': 'true' },
+  };
+  if (!existing) await admin('/clients', 'POST', { ...config, enabled: false });
+  const client = existing ?? await find();
+  const path = '/clients/' + client.id;
+  const scopes = await admin('/client-scopes');
+  for (const [kind, names] of [['default', ['basic']], ['optional', ['plans:read', 'plans:write', 'offline_access']]]) {
+    const url = path + '/' + kind + '-client-scopes';
+    for (const scope of await admin(url)) if (!names.includes(scope.name)) await admin(url + '/' + scope.id, 'DELETE');
+    for (const name of names) {
+      const scope = scopes.find(s => s.name === name);
+      if (!scope) throw Error('Missing client scope ' + name);
+      await admin(url + '/' + scope.id, 'PUT');
+    }
+  }
+  await enableAssistantRefresh(client, scopes.find(s => s.name === 'offline_access').id);
+  const url = path + '/protocol-mappers/models';
+  const mapper = { name: 'NourFrame planner audience', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper',
+    config: { 'included.custom.audience': resource.href, 'access.token.claim': 'true' } };
+  const prior = (await admin(url)).find(m => m.name === mapper.name);
+  if (prior) await admin(url + '/' + prior.id, 'PUT', { ...mapper, id: prior.id });
+  else await admin(url, 'POST', mapper);
+  await admin(path, 'PUT', { ...await admin(path), ...config, enabled: true });
+  console.log('Permanent ChatGPT meal planner client ready.');
+  process.exit(0);
+}
 async function enableNativeAccounts() {
   const [mobile] = await admin('/clients?clientId=healthos-mobile');
   const [account] = await admin('/clients?clientId=account');

@@ -9,6 +9,8 @@ const callback = /^https:\/\/chatgpt\.com\/(?:connector_platform_oauth_redirect|
 const defaultScopes = ['basic', 'profile', 'healthos-api-audience', 'nourframe-chatgpt-access'];
 const optionalScopes = ['offline_access', 'health:read', 'health:write', 'plans:read', 'plans:write'];
 const requestable = new Set(['openid', 'profile', ...optionalScopes]);
+const domainPlanner = process.env.NOURFRAME_DOMAIN_PLANNER === 'true';
+const plannerScopes = ['openid', 'offline_access', 'plans:read', 'plans:write'];
 const clientAuthMethods = ['client_secret_basic', 'client_secret_post', 'none'];
 const tokenFile = process.env.REGISTRATION_WINDOW_FILE ?? '/registration/window.json';
 const realm = process.env.INTERNAL_REALM_URL ?? 'http://keycloak:8080/realms/healthos';
@@ -39,6 +41,18 @@ if (process.argv[2] === '--check') {
   const issuerUrl = new URL(issuer);
   const metadataUrl = issuerUrl.origin + '/.well-known/oauth-authorization-server' + issuerUrl.pathname;
   const auth = await (await fetch(metadataUrl, options)).json();
+  if (domainPlanner) {
+    const oidc = await (await fetch(issuer + '/.well-known/openid-configuration', options)).json();
+    if (auth.issuer !== issuer || oidc.issuer !== issuer || !auth.client_id_metadata_document_supported ||
+        !auth.authorization_response_iss_parameter_supported || !oidc.authorization_response_iss_parameter_supported ||
+        !auth.code_challenge_methods_supported?.includes('S256') || !auth.grant_types_supported?.includes('refresh_token') ||
+        !auth.token_endpoint_auth_methods_supported?.includes('none') ||
+        !['authorization_endpoint', 'token_endpoint', 'jwks_uri'].every(field =>
+          auth[field] === oidc[field] && new URL(auth[field]).origin === issuerUrl.origin))
+      throw Error('The public planner and Keycloak OAuth endpoints do not agree');
+    console.log('Domain OAuth verified for NourFrame.');
+    process.exit(0);
+  }
   if (auth.issuer !== issuer || !auth.code_challenge_methods_supported?.includes('S256') ||
       !auth.scopes_supported?.every(scope => requestable.has(scope)) ||
       !clientAuthMethods.every(method => auth.token_endpoint_auth_methods_supported?.includes(method)) ||
@@ -54,7 +68,7 @@ if (process.argv[2] === '--check') {
   process.exit(0);
 }
 
-export function createRegistrationServer(windowFile = tokenFile, keycloak = realm, issuer = process.env.KEYCLOAK_ISSUER) {
+export function createRegistrationServer(windowFile = tokenFile, keycloak = realm, issuer = process.env.KEYCLOAK_ISSUER, planner = domainPlanner) {
   let busy = false;
   const server = createServer(async (req, res) => {
     function reply(status, body) {
@@ -68,14 +82,15 @@ export function createRegistrationServer(windowFile = tokenFile, keycloak = real
       const oidc = issuer + '/protocol/openid-connect';
       return reply(200, {
         issuer, authorization_endpoint: oidc + '/auth', token_endpoint: oidc + '/token',
-        jwks_uri: oidc + '/certs', registration_endpoint: issuer + '/clients-registrations/openid-connect',
+        jwks_uri: oidc + '/certs',
+        ...(planner ? { client_id_metadata_document_supported: true } : { registration_endpoint: issuer + '/clients-registrations/openid-connect' }),
         response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'],
-        code_challenge_methods_supported: ['S256'], scopes_supported: [...requestable],
-        token_endpoint_auth_methods_supported: clientAuthMethods,
+        code_challenge_methods_supported: ['S256'], scopes_supported: planner ? plannerScopes : [...requestable],
+        token_endpoint_auth_methods_supported: planner ? ['none'] : clientAuthMethods,
         authorization_response_iss_parameter_supported: true,
       });
     }
-    if (req.url !== '/realms/healthos/clients-registrations/openid-connect' || req.method !== 'POST') {
+    if (planner || req.url !== '/realms/healthos/clients-registrations/openid-connect' || req.method !== 'POST') {
       return reply(404, { error: 'not_found' });
     }
     if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
