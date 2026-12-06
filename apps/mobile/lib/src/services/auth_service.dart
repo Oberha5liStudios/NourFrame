@@ -126,7 +126,7 @@ class AuthService {
   }
 
   Future<AuthSession?> signIn({
-    Future<String?> Function(MobileAuthorization)? inApp,
+    required Future<String?> Function(MobileAuthorization) inApp,
   }) async {
     const scopes = [
       'openid',
@@ -137,39 +137,12 @@ class AuthService {
       'plans:read',
       'plans:write',
     ];
-    final TokenResponse response;
-    if (inApp != null) {
-      final transaction = MobileAuthorization(
-        Uri.parse(issuer),
-        clientId,
-        Uri.parse(redirectUrl),
-        scopes,
-      );
-      final code = await inApp(transaction);
-      if (code == null) return null;
-      response = await _appAuth.token(
-        TokenRequest(
-          clientId,
-          redirectUrl,
-          issuer: issuer,
-          authorizationCode: code,
-          codeVerifier: transaction.verifier,
-          nonce: transaction.nonce,
-          allowInsecureConnections: _loopback(issuer),
-        ),
-      );
-    } else {
-      response = await _appAuth.authorizeAndExchangeCode(
-        AuthorizationTokenRequest(
-          clientId,
-          redirectUrl,
-          issuer: issuer,
-          scopes: scopes,
-          promptValues: const ['login'],
-          allowInsecureConnections: _loopback(issuer),
-        ),
-      );
-    }
+    final transaction = MobileAuthorization(Uri.parse(issuer), clientId, Uri.parse(redirectUrl), scopes);
+    final code = await inApp(transaction);
+    if (code == null) return null;
+    final response = await _appAuth.token(TokenRequest(clientId, redirectUrl, issuer: issuer,
+      authorizationCode: code, codeVerifier: transaction.verifier, nonce: transaction.nonce,
+      allowInsecureConnections: _loopback(issuer)));
     return _serialize(() async {
       final previous = await _storage.read(key: _owner);
       final subject = _subject(response.accessToken ?? '');

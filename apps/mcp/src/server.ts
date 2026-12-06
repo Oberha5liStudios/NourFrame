@@ -45,7 +45,7 @@ function createMcpServer() {
     {
       title: 'Create weekly meal plan',
       description:
-        'Creates a draft or published meal plan transactionally. Planned meals are not consumed food.',
+        'Creates the meals in the connected NourFrame account. Set publish to true when the user asks to schedule or publish the plan in their Planner. For a draft, leave publish false. Reuse the idempotency key when retrying. Logging food as eaten requires a separate user action.',
       inputSchema: createMealPlanSchema,
       annotations: { destructiveHint: false, idempotentHint: true, readOnlyHint: false },
     },
@@ -298,7 +298,7 @@ function createMcpServer() {
   );
   for(const name of Object.keys(plannerSchemas) as PlannerAction[]) {
     const read=name.startsWith('get_');
-    server.registerTool(name,{description:name.replaceAll('_',' '),inputSchema:plannerSchemas[name],annotations:{readOnlyHint:read,idempotentHint:true,destructiveHint:name.startsWith('remove_')}},
+    server.registerTool(name,{description:name === 'publish_meal_plan' ? 'Publish an existing NourFrame draft to the phone’s Planner. Use its id and current revision from get_weekly_meal_plan.' : name.replaceAll('_',' '),inputSchema:plannerSchemas[name],annotations:{readOnlyHint:read,idempotentHint:true,destructiveHint:name.startsWith('remove_')}},
       async(input:unknown)=>result(await planner.run(requireContext(plannerScope(name)),name,input)));
   }
   const activity=new ActivityService(db);

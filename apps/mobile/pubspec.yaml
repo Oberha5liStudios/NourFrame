@@ -61,9 +61,9 @@ dependencies:
   latlong2: ^0.10.1
   vector_map_tiles: 9.0.0-beta.13
   local_auth: ^3.0.2
-  webview_flutter: ^4.14.1
-  webview_flutter_android: ^4.14.1
   crypto: ^3.0.8
+  html: ^0.15.7
+  cookie_jar: ^4.0.9
 
 dev_dependencies:
   flutter_test:

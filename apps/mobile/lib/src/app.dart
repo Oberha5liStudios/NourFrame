@@ -3,12 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'services/auth_service.dart';
-import 'account/android_sign_in.dart';
+import 'account/native_sign_in.dart';
+import 'account/privacy.dart';
 import 'account/device_lock.dart';
 import 'services/mobile_authorization.dart';
 import 'account/screen.dart';
-import 'services/api_service.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'wellness/routine.dart';
 import 'wellness/sync.dart';
 import 'wellness/walk.dart';
@@ -111,9 +110,17 @@ class LoginScreen extends ConsumerStatefulWidget {
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
-  MobileAuthorization? transaction;
-  Completer<String?>? authorization;
+class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingObserver {
+  final navigator = GlobalKey<NavigatorState>();
+  @override
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); }
+  @override
+  void dispose() { WidgetsBinding.instance.removeObserver(this); super.dispose(); }
+  @override
+  Future<bool> didPopRoute() async {
+    if (navigator.currentState?.canPop() == true) { navigator.currentState!.pop(); return true; }
+    return false;
+  }
   late final Future<bool> savedFingerprint = Platform.isAndroid
       ? ref.read(authServiceProvider).hasBiometricSignIn()
       : Future.value(false);
@@ -122,9 +129,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (transaction != null && authorization != null) {
-      return AndroidSignIn(transaction: transaction!, result: authorization!);
-    }
+    return Navigator(key:navigator, pages:[MaterialPage(child:_welcome())],
+      onDidRemovePage: (_) {});
+  }
+
+  Widget _welcome() {
     final message = widget.error ?? error;
     return Material(
       color: Colors.white,
@@ -162,12 +171,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 icon: signingIn ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.lock_open_rounded),
                 label: const Text('Sign in securely'),
               ),
-              Center(child:TextButton(onPressed:()async{
-                final url=Uri.parse(ApiService.publicBaseUrl).resolve('/privacy');
-                if(!await launchUrl(url,mode:LaunchMode.externalApplication) && mounted)setState(()=>error='Could not open the privacy policy.');
-              },child:const Text('Privacy policy'))),
+              Center(child:TextButton(onPressed:()=>navigator.currentState!.push(MaterialPageRoute<void>(
+                builder:(_)=>const PrivacyPage())),child:const Text('Privacy policy'))),
               const SizedBox(height: 12),
-              if (!Platform.isAndroid) const Text('Your browser will open for sign-in, then bring you back to NourFrame.', style: TextStyle(color: Color(0xff53655a))),
             ],
           ),
         ),
@@ -188,7 +194,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return;
       }
       final account = await auth.signIn(
-        inApp: Platform.isAndroid ? _openAndroidSignIn : null,
+        inApp: _openNativeSignIn,
       );
       if (mounted && account != null) ref.invalidate(sessionProvider);
     } catch (_) {
@@ -197,21 +203,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (mounted) {
         setState(() {
           signingIn = false;
-          transaction = null;
-          authorization = null;
         });
       }
     }
   }
 
-  Future<String?> _openAndroidSignIn(MobileAuthorization request) {
-    final result = Completer<String?>();
-    setState(() {
-      transaction = request;
-      authorization = result;
-    });
-    return result.future.whenComplete(AndroidSignIn.clearCookies);
-  }
+  Future<String?> _openNativeSignIn(MobileAuthorization request) =>
+      navigator.currentState!.push<String>(MaterialPageRoute(builder: (ctx) =>
+        NativeSignIn(transaction:request,onDone:(code)=>Navigator.pop(ctx,code))));
+
 }
 
 class AppScaffold extends ConsumerWidget {

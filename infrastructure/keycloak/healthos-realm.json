@@ -1,5 +1,6 @@
 {
   "realm": "healthos",
+  "loginTheme": "nourframe",
   "displayName": "NourFrame",
   "displayNameHtml": "NourFrame",
   "enabled": true,

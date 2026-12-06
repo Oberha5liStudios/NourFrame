@@ -49,12 +49,13 @@ class MobileAuthorization {
       uri.authority == redirect.authority &&
       uri.path == redirect.path &&
       !uri.hasFragment;
-  String codeFrom(Uri uri) {
+  String codeFrom(Uri uri, {bool passwordChange = false}) {
     final params = uri.queryParametersAll;
     if (!isCallback(uri) ||
         params['state']?.length != 1 ||
         params['state']!.single != state ||
         params.containsKey('error') ||
+        (passwordChange && params['kc_action_status']?.singleOrNull != 'success') ||
         params['code']?.length != 1 ||
         params['code']!.single.isEmpty ||
         (params.containsKey('iss') &&

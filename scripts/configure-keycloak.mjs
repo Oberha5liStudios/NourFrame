@@ -61,6 +61,46 @@ async function enableAssistantRefresh(client, scopeId) {
   const role = await admin('/roles/offline_access');
   await admin(path + '/scope-mappings/realm', 'POST', [role]);
 }
+async function enableNativeAccounts() {
+  const [mobile] = await admin('/clients?clientId=healthos-mobile');
+  const [account] = await admin('/clients?clientId=account');
+  if (!mobile || !account) throw Error('Import the mobile and account clients first.');
+  const name = 'nourframe-mobile-account';
+  let scope = (await admin('/client-scopes')).find(s => s.name === name);
+  if (!scope) {
+    await admin('/client-scopes', 'POST', { name, protocol: 'openid-connect',
+      attributes: { 'include.in.token.scope': 'false' },
+      protocolMappers: [
+        { name: 'Own account audience', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper',
+          config: { 'included.client.audience': 'account', 'access.token.claim': 'true' } },
+        { name: 'Own account roles', protocol: 'openid-connect', protocolMapper: 'oidc-usermodel-client-role-mapper',
+          config: { 'usermodel.clientRoleMapping.clientId': 'account', 'access.token.claim': 'true',
+            'claim.name': 'resource_access.account.roles', 'jsonType.label': 'String', multivalued: 'true' } },
+      ],
+    });
+    scope = (await admin('/client-scopes')).find(s => s.name === name);
+  }
+  const role = await admin('/clients/' + account.id + '/roles/manage-account');
+  await admin('/client-scopes/' + scope.id + '/scope-mappings/clients/' + account.id, 'POST', [role]);
+  await admin('/clients/' + mobile.id + '/default-client-scopes/' + scope.id, 'PUT');
+  await admin('', 'PUT', { loginTheme: template.loginTheme });
+}
+if (process.argv[2] === '--enable-signup') {
+  const current = await admin('');
+  if (!current.smtpServer?.host || !current.smtpServer?.from)
+    throw Error('Configure the realm email sender before enabling verified self-registration.');
+  const action = '/authentication/required-actions/VERIFY_EMAIL';
+  const verification = await admin(action);
+  await admin(action, 'PUT', { ...verification, enabled: true, defaultAction: true });
+  await admin('', 'PUT', { registrationAllowed: true, resetPasswordAllowed: true });
+  console.log('Verified self-registration and email recovery enabled.');
+  process.exit(0);
+}
+if (process.argv[2] === '--native-accounts') {
+  await enableNativeAccounts();
+  console.log('Native account management ready.');
+  process.exit(0);
+}
 if (process.argv[2] === '--open-chatgpt-registration') {
   const components = await admin('/components?type=org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy');
   const policy = components.find(c => c.subType === 'authenticated' && c.providerId === 'allowed-client-templates');
@@ -170,6 +210,7 @@ const mobile = await clients('healthos-mobile'),
   assistant = await clients('healthos-mcp-client');
 if (!mobile || !assistant) throw Error('Import the NourFrame realm and clients first');
 await assign(mobile, ['basic', 'profile', 'healthos-api-audience'], ['offline_access']);
+await enableNativeAccounts();
 await assign(assistant, ['basic', 'profile', 'healthos-api-audience']);
 await enableAssistantRefresh(assistant, scopes.get('offline_access'));
 if (!assistant.consentRequired)

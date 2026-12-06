@@ -179,6 +179,13 @@ test('planner transactions, revisions, household groceries and consumed history 
     await planner.removeDevice(b, device.installation);
     await assert.rejects(planner.registerDevice(b, { ...device, token: id() }), /changed/);
     await planner.removeDevice(a, device.installation);
+    const direct = await health.createMealPlan(chatA, { ...input, id: id(), idempotencyKey: id(),
+      publish: true, meals: [{ ...meal, id: id() }] });
+    assert.equal(direct.plan.status, 'published');
+    assert.ok((await command('get_weekly_meal_plan', week, a)).plans.some(p => p.id === direct.plan.id));
+    assert.ok(!(await command('get_weekly_meal_plan', week, chatB)).plans.some(p => p.id === direct.plan.id));
+    assert.equal((await health.getFoodDiary(a, date, date)).length, 0);
+
   } finally {
     await api.close();
     await close();

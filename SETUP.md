@@ -232,9 +232,21 @@ curl --fail "https://$MCP_DOMAIN/ready"
 
 For an interactive first install, `python3 scripts/setup-mobile-login.py` runs the identity setup in a Node container and creates a personal mobile account in the imported realm. Run it after the HTTPS endpoint is ready. Enter the mobile password at its hidden console prompt. Existing accounts keep their passwords.
 
-For an existing installation, run `docker compose run --rm -T --no-deps identity-setup --sign-in-page-only` after pulling the update to apply the NourFrame sign-in branding and make first and last names optional for mobile sign-in. On Android, install the updated APK over your existing copy to keep your session. On a fresh install or after signing out, tap **Sign in securely**. Your server’s NourFrame sign-in form opens inside the app.
+The Android app renders sign-in, account creation, password changes, email recovery, profile, connected applications and device sessions using Flutter. First-party credential forms use the existing realm's authorization-code flow with PKCE and an in-memory cookie jar per sign-in. The client reads the supported form fields and actions from the pinned Keycloak login theme. Retest sign-in and required actions before changing the identity server version or authentication flow. Fingerprint sign-in continues to use Android's biometric prompt.
 
-To enable fingerprint unlock, open the profile icon on **Today**, choose **Account & privacy**, and turn on **Biometric unlock**. Confirm using a fingerprint or another biometric enrolled on the phone. NourFrame then locks when you leave the app or restart it. When signing out, confirm the Android biometric prompt to keep a protected sign-in credential on this phone. Next time, choose **Sign in with fingerprint**. Fingerprint sign-in after sign-out requires an internet connection. If you cancel saving the credential or your server revokes it, use **Sign in securely**. An existing working server needs no update for these Android features.
+On an existing deployment, pull the release, deploy the updated services and configure native account management:
+
+```sh
+git pull --ff-only
+./scripts/deploy.sh
+docker compose run --rm -T --no-deps identity-setup --native-accounts
+```
+
+The setup grants the mobile client access to the signed-in user's account API and applies the light NourFrame theme to the browser sign-in and consent pages used by ChatGPT. If a phone already has an older token, sign in again to load account settings.
+
+A private realm still supports operator-created accounts. To allow users to create their own accounts, configure and test the realm's SMTP sender, then run `docker compose run --rm -T --no-deps identity-setup --enable-signup`. New users verify their email. In the app, choose **Sign in securely → Create account**. For recovery, choose **Forgot password?** and copy the link from the email into **Use a link from your email**.
+
+To enable fingerprint unlock, open the profile icon on **Today**, choose **Account & privacy**, and turn on **Biometric unlock**. Confirm using a fingerprint or another biometric enrolled on the phone. NourFrame then locks when you leave the app or restart it. When signing out, confirm the Android biometric prompt to keep a protected sign-in credential on this phone. Next time, choose **Sign in with fingerprint**. Fingerprint sign-in after sign-out requires an internet connection. If you cancel saving the credential or your server revokes it, use **Sign in securely**.
 
 The deployment provisions database roles, migrates PostgreSQL, initializes the private bucket and waits for service readiness. Subsequent deployments take an encrypted backup before migration. Release tags must be unique. The operator command configures existing realms as well as fresh imports. Run it again after changing the erasure client secret. Check both public policy pages, sign in with PKCE, and exercise an export using the production configuration.
 
@@ -287,7 +299,7 @@ In ChatGPT on the web, open **Plugins → + → Add custom MCP server**, enter *
 
 Publish the tested plugin to your ChatGPT workspace if your account has permission. Members with access can then select **NourFrame → Connect** without entering the server URL or OAuth settings. For people outside that workspace, public distribution requires a separate submission and approval. [ChatGPT custom MCP setup and workspace publishing](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [OpenAI plugin submission](https://developers.openai.com/plugins/deploy/submission)
 
-Each person needs a NourFrame account. In the Android app, enable **Today → profile → Account & privacy → Allow connected assistants**. In ChatGPT, connect with the same account and approve the requested access. In a new chat, select **@NourFrame** and ask it to read next week’s meal plan. To test a write, ask for a draft with one dinner, then open that week in the phone’s Planner. Workspace permissions and plan eligibility govern write access.
+Each person needs a NourFrame account. In the Android app, enable **Today → profile → Account & privacy → Allow connected assistants**. In ChatGPT, connect with the same account and approve the requested access. In a new chat, select **@NourFrame** and ask it to read next week’s meal plan. To test a write, ask “Publish one dinner for next Tuesday to my NourFrame Planner.” Open that date in the Android Planner after sync. A published meal appears as planned until you explicitly log eating it. Workspace permissions and plan eligibility govern write access.
 
 ### Rollback
 
