@@ -96,7 +96,15 @@ class ApiService {
   }
 
   final Dio _dio;
-  Uri get privacyUrl=>Uri.parse(_dio.options.baseUrl).resolve('/privacy');
+  // The account API derives user identity from the signed mobile access token.
+  Future<dynamic> identityAccount({String method='GET', List<String> path=const [], Json? data}) async {
+    final issuer = Uri.parse(AuthService.issuer);
+    if(issuer.scheme!='https' && !['localhost','127.0.0.1','::1'].contains(issuer.host)) throw StateError('Invalid issuer');
+    final uri = issuer.replace(pathSegments:[...issuer.pathSegments, 'account', ...path], query:null,fragment:null);
+    final response = await _dio.requestUri<dynamic>(uri, data:data,
+      options:Options(method:method,followRedirects:false,headers:{'Accept':'application/json'}));
+    return response.data;
+  }
   Future<Json> accountStatus() async=>(await _dio.get<Json>('/v1/account')).data!;
   Future<void> setAssistantAccess(bool enabled)=>_dio.put('/v1/account/assistant',data:{'enabled':enabled});
   Future<void> deleteAccount()=>_dio.delete('/v1/account',data:{'confirmation':'DELETE'});

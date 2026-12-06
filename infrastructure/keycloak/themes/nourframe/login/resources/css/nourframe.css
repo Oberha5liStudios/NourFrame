@@ -1,0 +1,29 @@
+:root {
+  color-scheme: light;
+  --pf-v5-global--primary-color--100: #267949;
+  --pf-v5-global--link--Color: #21683e;
+  --pf-v5-global--active-color--100: #267949;
+}
+body#keycloak-bg, .pf-v5-c-login {
+  background: #f5f7f9;
+  color: #17261e;
+  font-family: Roboto, system-ui, sans-serif;
+}
+#kc-header-wrapper {
+  color: #267949;
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.pf-v5-c-login__main {
+  border: 1px solid #dce5df;
+  border-radius: 1rem;
+  background: white;
+  overflow: hidden;
+}
+.pf-v5-c-button.pf-m-primary {
+  background: #267949;
+  border-radius: 1rem;
+  min-height: 3rem;
+}

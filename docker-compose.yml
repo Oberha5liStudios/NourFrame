@@ -163,6 +163,7 @@ services:
       start_period: 30s
     volumes:
       - ./infrastructure/keycloak/healthos-realm.json:/opt/keycloak/data/import/healthos-realm.json:ro
+      - ./infrastructure/keycloak/themes/nourframe:/opt/keycloak/themes/nourframe:ro
     networks: [edge, data]
     depends_on:
       postgres: { condition: service_healthy }

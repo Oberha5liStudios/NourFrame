@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'identity_settings.dart';
+import 'privacy.dart';
 
 import '../database/app_database.dart';
 import '../providers.dart';
@@ -189,7 +190,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Allow connected assistants'),
               subtitle: const Text(
-                'Assistants also need authorized sign-in scopes. Walk and Hevy sharing controls still apply.',
+                'To plan meals in ChatGPT, enable this setting, then choose NourFrame and Connect in ChatGPT.',
               ),
               value: status!['assistantAccess'] == true,
               onChanged: busy
@@ -229,21 +230,10 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Manage sign-in and connected apps'),
-              onTap: () => launchUrl(
-                Uri.parse('${AuthService.issuer}/account'),
-                mode: LaunchMode.externalApplication,
-              ),
+              onTap: () => Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>const IdentitySettings())),
             ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Privacy policy'),
-            onTap: () => act(() async {
-              final uri = ref.read(apiProvider).privacyUrl;
-              if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-                throw StateError('Unavailable');
-              }
-            }),
-          ),
+          ListTile(contentPadding:EdgeInsets.zero,title:const Text('Privacy policy'),
+            onTap:()=>Navigator.push(context, MaterialPageRoute<void>(builder:(_)=>const PrivacyPage()))),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(

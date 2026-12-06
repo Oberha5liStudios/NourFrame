@@ -3,10 +3,28 @@ import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:healthos/src/database/app_database.dart';
-import 'package:healthos/src/planner/screen.dart' show shoppingNeeds;
+import 'package:healthos/src/planner/screen.dart'
+    show shoppingNeeds, visibleMealPlan;
 import 'package:healthos/src/services/notification_service.dart';
 
 void main() {
+  test('a published assistant plan appears ahead of older plans and a draft stays selectable', () {
+    final draft = {'id': 'draft', 'status': 'draft'};
+    final recent = {
+      'id': 'latest',
+      'status': 'published',
+      'createdAt': '2030-03-12T00:00:00Z',
+    };
+    final older = {
+      'id': 'earlier',
+      'status': 'published',
+      'createdAt': '2030-03-09T00:00:00Z',
+    };
+    final plans = [draft, recent, older];
+    expect(visibleMealPlan(plans, null), recent);
+    expect(visibleMealPlan(plans, 'draft'), draft);
+    expect(visibleMealPlan([], null), isNull);
+  });
   test(
     'draft, publication, shopping and consumed snapshots work offline',
     () async {

@@ -54,6 +54,20 @@ class PlannerScreen extends ConsumerStatefulWidget {
   ConsumerState<PlannerScreen> createState() => _PlannerScreenState();
 }
 
+Json? visibleMealPlan(List<Json> plans, String? selectedId) {
+  final selected = plans.where((p) => p['id'] == selectedId).firstOrNull;
+  if (selected != null) return selected;
+  Json? newest;
+  for (final p in plans.where((p) => p['status'] == 'published')) {
+    final created = DateTime.tryParse(p['createdAt']?.toString() ?? '');
+    final previous = DateTime.tryParse(newest?['createdAt']?.toString() ?? '');
+    if (newest == null || previous == null || (created != null && created.isAfter(previous))) {
+      newest = p;
+    }
+  }
+  return newest ?? plans.firstOrNull;
+}
+
 class _PlannerScreenState extends ConsumerState<PlannerScreen> {
   DateTime day = DateUtils.dateOnly(DateTime.now());
   String? selectedList, selectedPlan, opened;
@@ -159,9 +173,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
         .where((d) => d.kind == 'list' && d.week == week)
         .map((d) => jsonDecode(d.document) as Json)
         .toList();
-    final plan =
-        plans.where((p) => p['id'] == selectedPlan).firstOrNull ??
-        plans.firstOrNull;
+    final plan = visibleMealPlan(plans, selectedPlan);
     final list =
         lists.where((p) => p['id'] == selectedList).firstOrNull ??
         lists.firstOrNull;
