@@ -54,6 +54,44 @@ const { access_token } = await request(
   }),
 );
 const admin = (path, method = 'GET', data) => request(realm + path, method, data, access_token);
+if (['--create-planner-trial', '--delete-planner-trial'].includes(process.argv[2])) {
+  const [mode, id, origin, callback] = process.argv.slice(2);
+  if (!/^nourframe-trial-[0-9a-f]{32}$/.test(id)) throw Error('Invalid temporary client ID');
+  const find = async () => (await admin('/clients?clientId=' + id)).find(c => c.clientId === id);
+  const existing = await find();
+  if (mode === '--delete-planner-trial') {
+    if (existing) await admin('/clients/' + existing.id, 'DELETE');
+    process.exit(0);
+  }
+  const url = new URL(origin);
+  const fixture = issuer.hostname === '127.0.0.1' && url.hostname === '127.0.0.1' && url.protocol === 'http:';
+  if ((!fixture && !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) || url.origin !== origin ||
+      !/^https:\/\/chatgpt\.com\/(connector_platform_oauth_redirect|connector\/oauth\/[A-Za-z0-9_-]+)$/.test(callback)) {
+    throw Error('Use the generated tunnel origin and the exact callback copied from ChatGPT.');
+  }
+  if (existing) throw Error('Temporary client ID already in use');
+  await admin('/clients', 'POST', {
+    clientId: id, name: 'NourFrame meal planner test', enabled: false, protocol: 'openid-connect', publicClient: true,
+    standardFlowEnabled: true, directAccessGrantsEnabled: false, implicitFlowEnabled: false, serviceAccountsEnabled: false,
+    consentRequired: true, fullScopeAllowed: false, redirectUris: [callback],
+    attributes: { 'pkce.code.challenge.method': 'S256', 'access.token.lifespan': '900', 'use.refresh.tokens': 'false' },
+    defaultClientScopes: ['basic', 'profile'], optionalClientScopes: ['plans:read', 'plans:write'],
+    protocolMappers: [{ name: 'Temporary planner audience', protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper',
+      config: { 'included.custom.audience': origin + '/mcp', 'access.token.claim': 'true' } }],
+  });
+  const client = await find();
+  const path = '/clients/' + client.id;
+  // Some realm configurations automatically attach additional scopes during creation.
+  for (const [kind, names] of [['default', ['basic', 'profile']], ['optional', ['plans:read', 'plans:write']]]) {
+    const assignment = path + '/' + kind + '-client-scopes';
+    const assigned = await admin(assignment);
+    for (const scope of assigned) if (!names.includes(scope.name)) await admin(assignment + '/' + scope.id, 'DELETE');
+    if (!names.every(name => assigned.some(s => s.name === name))) throw Error('Missing planner client scope');
+  }
+  await admin(path, 'PUT', { ...await admin(path), enabled: true });
+  console.log('Temporary planner client ready.');
+  process.exit(0);
+}
 async function enableAssistantRefresh(client, scopeId) {
   const path = '/clients/' + client.id;
   await admin(path + '/optional-client-scopes/' + scopeId, 'PUT');
