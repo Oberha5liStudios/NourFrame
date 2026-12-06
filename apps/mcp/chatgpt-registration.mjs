@@ -9,13 +9,14 @@ const callback = /^https:\/\/chatgpt\.com\/(?:connector_platform_oauth_redirect|
 const defaultScopes = ['basic', 'profile', 'healthos-api-audience', 'nourframe-chatgpt-access'];
 const optionalScopes = ['offline_access', 'health:read', 'health:write', 'plans:read', 'plans:write'];
 const requestable = new Set(['openid', 'profile', ...optionalScopes]);
+const clientAuthMethods = ['client_secret_basic', 'client_secret_post', 'none'];
 const tokenFile = process.env.REGISTRATION_WINDOW_FILE ?? '/registration/window.json';
 const realm = process.env.INTERNAL_REALM_URL ?? 'http://keycloak:8080/realms/healthos';
 
 
 const registrationMetadata = z.object({
   redirect_uris: z.array(z.string().max(512).regex(callback).refine(uri => uri.trim() === uri)).min(1).max(4),
-  token_endpoint_auth_method: z.enum(['none', 'client_secret_post', 'client_secret_basic']).default('client_secret_basic'),
+  token_endpoint_auth_method: z.enum(clientAuthMethods).default('client_secret_basic'),
   grant_types: z.array(z.enum(['authorization_code', 'refresh_token'])).max(2)
     .refine(grants => grants.includes('authorization_code')).default(['authorization_code']),
   response_types: z.tuple([z.literal('code')]).default(['code']),
@@ -26,7 +27,8 @@ if (process.argv[2] === '--check') {
   const resource = process.env.MCP_RESOURCE_URL;
   const issuer = process.env.KEYCLOAK_ISSUER;
   const options = { redirect: 'error', signal: AbortSignal.timeout(15000) };
-  const unauthorized = await fetch(resource, options);
+  const unauthorized = await fetch(resource, { ...options, method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } });
   const header = unauthorized.headers.get('www-authenticate') ?? '';
   const challenge = header.match(/resource_metadata="([^"]+)"/)?.[1];
   if (unauthorized.status !== 401 || !challenge || new URL(challenge).origin !== new URL(resource).origin)
@@ -38,6 +40,8 @@ if (process.argv[2] === '--check') {
   const metadataUrl = issuerUrl.origin + '/.well-known/oauth-authorization-server' + issuerUrl.pathname;
   const auth = await (await fetch(metadataUrl, options)).json();
   if (auth.issuer !== issuer || !auth.code_challenge_methods_supported?.includes('S256') ||
+      !auth.scopes_supported?.every(scope => requestable.has(scope)) ||
+      !clientAuthMethods.every(method => auth.token_endpoint_auth_methods_supported?.includes(method)) ||
       auth.registration_endpoint !== issuer + '/clients-registrations/openid-connect' ||
       ![auth.authorization_endpoint, auth.token_endpoint].every(url => new URL(url).origin === issuerUrl.origin))
     throw Error('Check public Keycloak discovery and its registration endpoint');
@@ -50,12 +54,26 @@ if (process.argv[2] === '--check') {
   process.exit(0);
 }
 
-export function createRegistrationServer(windowFile = tokenFile, keycloak = realm) {
+export function createRegistrationServer(windowFile = tokenFile, keycloak = realm, issuer = process.env.KEYCLOAK_ISSUER) {
   let busy = false;
   const server = createServer(async (req, res) => {
     function reply(status, body) {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify(body));
+    }
+    if (req.url === '/.well-known/oauth-authorization-server/realms/healthos' && ['GET', 'HEAD'].includes(req.method)) {
+      if (!issuer) return reply(503, { error: 'issuer_unavailable' });
+      // This public registration route accepts a subset of the realm's client options.
+      // Keycloak remains the issuer and publishes full OIDC metadata at its own endpoint.
+      const oidc = issuer + '/protocol/openid-connect';
+      return reply(200, {
+        issuer, authorization_endpoint: oidc + '/auth', token_endpoint: oidc + '/token',
+        jwks_uri: oidc + '/certs', registration_endpoint: issuer + '/clients-registrations/openid-connect',
+        response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'],
+        code_challenge_methods_supported: ['S256'], scopes_supported: [...requestable],
+        token_endpoint_auth_methods_supported: clientAuthMethods,
+        authorization_response_iss_parameter_supported: true,
+      });
     }
     if (req.url !== '/realms/healthos/clients-registrations/openid-connect' || req.method !== 'POST') {
       return reply(404, { error: 'not_found' });

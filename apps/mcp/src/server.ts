@@ -26,6 +26,8 @@ import { DomainError, HealthService, type UserContext } from '@healthos/domain';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import Fastify from 'fastify';
+import { z } from 'zod';
+import { scopedTools } from './scoped-tools.js';
 
 const environment = loadEnvironment();
 const { db, close } = createDatabase(environment.DATABASE_URL);
@@ -40,8 +42,10 @@ const providers = new FoodProviders();
 function createMcpServer() {
   const server = new McpServer({ name: 'healthos', title: 'NourFrame', version: '0.3.0' });
 
-  server.registerTool(
-    'create_weekly_meal_plan',
+  const register = scopedTools(server, () => context.getStore(), resourceMetadataUrl);
+
+  register(
+    'create_weekly_meal_plan', 'plans:write',
     {
       title: 'Create weekly meal plan',
       description:
@@ -49,25 +53,25 @@ function createMcpServer() {
       inputSchema: createMealPlanSchema,
       annotations: { destructiveHint: false, idempotentHint: true, readOnlyHint: false },
     },
-    async (input) => result(await service.createMealPlan(requireContext('plans:write'), input)),
+    async (ctx, input) => result(await service.createMealPlan(ctx, input)),
   );
 
-  server.registerTool(
-    'get_daily_meal_plan',
+  register(
+    'get_daily_meal_plan', 'plans:read',
     {
       title: 'Get daily meal plan',
       description: 'Gets scheduled meals for one local calendar date.',
       inputSchema: dailyQuerySchema,
       annotations: { readOnlyHint: true },
     },
-    async (input) =>
+    async (ctx, input) =>
       result({
-        meals: await service.getDailyMealPlan(requireContext('plans:read'), input.date, input.timeZone),
+        meals: await service.getDailyMealPlan(ctx, input.date, input.timeZone),
       }),
   );
 
-  server.registerTool(
-    'log_consumed_meal',
+  register(
+    'log_consumed_meal', 'health:write',
     {
       title: 'Log consumed planned meal',
       description:
@@ -75,11 +79,11 @@ function createMcpServer() {
       inputSchema: consumePlannedMealSchema,
       annotations: { destructiveHint: false, idempotentHint: true, readOnlyHint: false },
     },
-    async (input) => result(await service.consumePlannedMeal(requireContext('health:write'), input)),
+    async (ctx, input) => result(await service.consumePlannedMeal(ctx, input)),
   );
 
-  server.registerTool(
-    'get_food_diary',
+  register(
+    'get_food_diary', 'health:read',
     {
       title: 'Get food diary',
       description:
@@ -87,228 +91,216 @@ function createMcpServer() {
       inputSchema: dateRangeSchema,
       annotations: { readOnlyHint: true },
     },
-    async (input) =>
-      result({ entries: await service.getFoodDiary(requireContext('health:read'), input.from, input.to) }),
+    async (ctx, input) =>
+      result({ entries: await service.getFoodDiary(ctx, input.from, input.to) }),
   );
 
-  server.registerTool(
-    'log_weigh_in',
+  register(
+    'log_weigh_in', 'health:write',
     {
       title: 'Log weigh-in',
       description: 'Records a measured body weight in kilograms.',
       inputSchema: logWeighInSchema,
       annotations: { destructiveHint: false, idempotentHint: true, readOnlyHint: false },
     },
-    async (input) => result(await service.logWeighIn(requireContext('health:write'), input)),
+    async (ctx, input) => result(await service.logWeighIn(ctx, input)),
   );
 
-  server.registerTool(
-    'get_weight_history',
+  register(
+    'get_weight_history', 'health:read',
     {
       title: 'Get weight history',
       description: 'Returns the authenticated user’s measured weight history.',
       inputSchema: dateRangeSchema,
       annotations: { readOnlyHint: true },
     },
-    async (input) =>
+    async (ctx, input) =>
       result({
-        entries: await service.getWeightHistory(requireContext('health:read'), input.from, input.to),
+        entries: await service.getWeightHistory(ctx, input.from, input.to),
       }),
   );
 
-  server.registerTool(
-    'search_foods',
+  register(
+    'search_foods', 'health:read',
     {
       description: 'Search the personal library and USDA FoodData Central.',
       inputSchema: providerQuerySchema,
       annotations: { readOnlyHint: true },
     },
-    async (input) => {
-      const ctx = requireContext('health:read');
+    async (ctx, input) => {
       return result({
         library: await nutrition.library(ctx, { query: input.query }),
         usda: await providers.search(input.query),
       });
     },
   );
-  server.registerTool(
-    'lookup_barcode',
+  register(
+    'lookup_barcode', 'health:read',
     {
       description: 'Look up a packaged product in Open Food Facts.',
       inputSchema: barcodeSchema,
       annotations: { readOnlyHint: true },
     },
-    async (input) => {
-      requireContext('health:read');
+    async (ctx, input) => {
       return result(await providers.barcode(input.barcode));
     },
   );
-  server.registerTool(
-    'get_food_details',
+  register(
+    'get_food_details', 'health:read',
     {
       description: 'Read a saved food, recipe or meal.',
       inputSchema: foodIdSchema,
       annotations: { readOnlyHint: true },
     },
-    async (input) => {
-      const ctx = requireContext('health:read');
+    async (ctx, input) => {
       return result(await nutrition.detail(ctx, input.id));
     },
   );
-  server.registerTool(
-    'search_recipes',
+  register(
+    'search_recipes', 'health:read',
     {
       description: 'Find saved recipes.',
       inputSchema: librarySearchSchema,
       annotations: { readOnlyHint: true },
     },
-    async (input) => {
-      const ctx = requireContext('health:read');
+    async (ctx, input) => {
       return result(await nutrition.library(ctx, { ...input, kind: 'recipe' }));
     },
   );
-  server.registerTool(
-    'get_saved_meals',
+  register(
+    'get_saved_meals', 'health:read',
     {
       description: 'Find saved meals.',
       inputSchema: librarySearchSchema,
       annotations: { readOnlyHint: true },
     },
-    async (input) => {
-      const ctx = requireContext('health:read');
+    async (ctx, input) => {
       return result(await nutrition.library(ctx, { ...input, kind: 'meal' }));
     },
   );
-  server.registerTool(
-    'get_nutrition_summary',
+  register(
+    'get_nutrition_summary', 'health:read',
     {
       description: 'Consumed totals and current targets for a local day.',
       inputSchema: diaryDaySchema,
       annotations: { readOnlyHint: true },
     },
-    async (input) => {
-      const ctx = requireContext('health:read');
+    async (ctx, input) => {
       return result(await nutrition.day(ctx, input.date, input.timeZone));
     },
   );
-  server.registerTool(
-    'log_food',
+  register(
+    'log_food', 'health:write',
     {
       description: 'Log a confirmed portion as an immutable diary entry.',
       inputSchema: diaryInputSchema,
       annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false },
     },
-    async (input) => {
-      const ctx = requireContext('health:write');
+    async (ctx, input) => {
       return result(await nutrition.log(ctx, input));
     },
   );
-  server.registerTool(
-    'create_custom_food',
+  register(
+    'create_custom_food', 'health:write',
     {
       description: 'Save a food with a stable mutation ID and expected revision.',
       inputSchema: saveFoodSchema,
       annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false },
     },
-    async (input) => {
-      const ctx = requireContext('health:write');
+    async (ctx, input) => {
       if (input.food.kind !== 'food' || input.revision !== 0)
         throw new DomainError('Unexpected food kind or revision', 'VALIDATION');
       return result(await nutrition.save(ctx, { ...input, food: { ...input.food, kind: 'food' } }));
     },
   );
-  server.registerTool(
-    'update_custom_food',
+  register(
+    'update_custom_food', 'health:write',
     {
       description: 'Save a food with a stable mutation ID and expected revision.',
       inputSchema: saveFoodSchema,
       annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false },
     },
-    async (input) => {
-      const ctx = requireContext('health:write');
+    async (ctx, input) => {
       if (input.food.kind !== 'food' || input.revision < 1)
         throw new DomainError('Unexpected food kind or revision', 'VALIDATION');
       return result(await nutrition.save(ctx, { ...input, food: { ...input.food, kind: 'food' } }));
     },
   );
-  server.registerTool(
-    'create_recipe',
+  register(
+    'create_recipe', 'health:write',
     {
       description: 'Save a recipe with a stable mutation ID and expected revision.',
       inputSchema: saveFoodSchema,
       annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false },
     },
-    async (input) => {
-      const ctx = requireContext('health:write');
+    async (ctx, input) => {
       if (input.food.kind !== 'recipe' || input.revision !== 0)
         throw new DomainError('Unexpected food kind or revision', 'VALIDATION');
       return result(await nutrition.save(ctx, { ...input, food: { ...input.food, kind: 'recipe' } }));
     },
   );
-  server.registerTool(
-    'update_recipe',
+  register(
+    'update_recipe', 'health:write',
     {
       description: 'Save a recipe with a stable mutation ID and expected revision.',
       inputSchema: saveFoodSchema,
       annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false },
     },
-    async (input) => {
-      const ctx = requireContext('health:write');
+    async (ctx, input) => {
       if (input.food.kind !== 'recipe' || input.revision < 1)
         throw new DomainError('Unexpected food kind or revision', 'VALIDATION');
       return result(await nutrition.save(ctx, { ...input, food: { ...input.food, kind: 'recipe' } }));
     },
   );
-  server.registerTool(
-    'create_saved_meal',
+  register(
+    'create_saved_meal', 'health:write',
     {
       description: 'Save a meal with a stable mutation ID and expected revision.',
       inputSchema: saveFoodSchema,
       annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false },
     },
-    async (input) => {
-      const ctx = requireContext('health:write');
+    async (ctx, input) => {
       if (input.food.kind !== 'meal' || input.revision !== 0)
         throw new DomainError('Unexpected food kind or revision', 'VALIDATION');
       return result(await nutrition.save(ctx, { ...input, food: { ...input.food, kind: 'meal' } }));
     },
   );
-  server.registerTool(
-    'get_nutrition_targets',
+  register(
+    'get_nutrition_targets', 'health:read',
     {
       description: 'Read the current personal targets.',
-      inputSchema: {},
+      inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async () => result(await nutrition.targets(requireContext('health:read'))),
+    async (ctx) => result(await nutrition.targets(ctx)),
   );
 
-  server.registerTool(
-    'get_recipe',
+  register(
+    'get_recipe', 'health:read',
     {
       description: 'Read ingredients, yield and per-serving nutrition for a recipe.',
       inputSchema: foodIdSchema,
       annotations: { readOnlyHint: true },
     },
-    async (input) => {
-      const item = await nutrition.detail(requireContext('health:read'), input.id);
+    async (ctx, input) => {
+      const item = await nutrition.detail(ctx, input.id);
       if (item.food.kind !== 'recipe') throw new DomainError('Recipe not found', 'NOT_FOUND');
       return result(item);
     },
   );
   for(const name of Object.keys(plannerSchemas) as PlannerAction[]) {
     const read=name.startsWith('get_');
-    server.registerTool(name,{description:name === 'publish_meal_plan' ? 'Publish an existing NourFrame draft to the phone’s Planner. Use its id and current revision from get_weekly_meal_plan.' : name.replaceAll('_',' '),inputSchema:plannerSchemas[name],annotations:{readOnlyHint:read,idempotentHint:true,destructiveHint:name.startsWith('remove_')}},
-      async(input:unknown)=>result(await planner.run(requireContext(plannerScope(name)),name,input)));
+    register<unknown>(name, plannerScope(name), {description:name === 'publish_meal_plan' ? 'Publish an existing NourFrame draft to the phone’s Planner. Use its id and current revision from get_weekly_meal_plan.' : name.replaceAll('_',' '),inputSchema:plannerSchemas[name],annotations:{readOnlyHint:read,idempotentHint:true,destructiveHint:name.startsWith('remove_')}},
+      async(ctx,input)=>result(await planner.run(ctx,name,input)));
   }
   const activity=new ActivityService(db);
   for(const name of Object.keys(activityTools) as ActivityTool[]){
-    server.registerTool(name,{description:name.replaceAll('_',' ')+(name==='get_walk_history' || name==='get_activity_history' ? '. Includes explicitly shared GPS walk summaries. Route coordinates are private.' : '. Includes shared Hevy training or manual check-ins.'),inputSchema:activityTools[name],annotations:{readOnlyHint:true}},async(input:unknown)=>result(await activity.read({...requireContext('health:read'),clientId:'assistant'},name,input)));
+    register<unknown>(name, 'health:read', {description:name.replaceAll('_',' ')+(name==='get_walk_history' || name==='get_activity_history' ? '. Includes explicitly shared GPS walk summaries. Route coordinates are private.' : '. Includes shared Hevy training or manual check-ins.'),inputSchema:activityTools[name],annotations:{readOnlyHint:true}},async(ctx,input)=>result(await activity.read({...ctx,clientId:'assistant'},name,input)));
   }
   for(const name of Object.keys(progressSchemas) as ProgressAction[]){
     if(personalProgressActions.has(name))continue;
     const read=name.startsWith('get_');
-    server.registerTool(name,{description:name.replaceAll('_',' '),inputSchema:progressSchemas[name],annotations:{readOnlyHint:read,idempotentHint:true,destructiveHint:name==='delete_weigh_in'}},async(input:unknown)=>result(await progress.run({...requireContext(read?'health:read':'health:write'),clientId:'assistant'},name,input)));
+    register<unknown>(name, read ? 'health:read' : 'health:write', {description:name.replaceAll('_',' '),inputSchema:progressSchemas[name],annotations:{readOnlyHint:read,idempotentHint:true,destructiveHint:name==='delete_weigh_in'}},async(ctx,input)=>result(await progress.run({...ctx,clientId:'assistant'},name,input)));
   }
   return server;
 }
@@ -317,14 +309,25 @@ const app = Fastify({ logger: { level: environment.LOG_LEVEL }, trustProxy: (_ad
 await app.register(rateLimit,{max:120,timeWindow:'1 minute'});
 app.get('/ready',async()=>accounts.ready());
 app.get('/health', async () => ({ status: 'ok' }));
+const resourceMetadataUrl = new URL('/.well-known/oauth-protected-resource/mcp', environment.MCP_RESOURCE_URL).href;
+const plannerChallenge = `Bearer resource_metadata="${resourceMetadataUrl}", scope="plans:read plans:write"`;
 app.get('/.well-known/oauth-protected-resource/mcp', async () => ({
+  resource_name: 'NourFrame',
   resource: environment.MCP_RESOURCE_URL,
   authorization_servers: [environment.KEYCLOAK_ISSUER],
   scopes_supported: ['health:read', 'health:write', 'plans:read', 'plans:write'],
   bearer_methods_supported: ['header'],
 }));
 
-app.all('/mcp', async (request, reply) => {
+app.all('/mcp', {
+  // Challenge unauthenticated discovery probes before Fastify tries to parse their bodies.
+  onRequest: async (request, reply) => {
+    if (!environment.AUTH_DEV_BYPASS && !request.headers.authorization) {
+      return reply.code(401).header('WWW-Authenticate', plannerChallenge)
+        .header('Cache-Control', 'no-store').send({ message: 'Sign in to NourFrame' });
+    }
+  },
+}, async (request, reply) => {
   try {
     const ctx = await verifier.verify(request.headers.authorization, request.id);
     if (request.method !== 'POST') return reply.code(405).header('Allow', 'POST').send();
@@ -341,7 +344,7 @@ app.all('/mcp', async (request, reply) => {
         .code(status)
         .header(
           'WWW-Authenticate',
-          `Bearer error="${error.code}", resource_metadata="${environment.MCP_RESOURCE_URL.replace(/\/mcp$/, '')}/.well-known/oauth-protected-resource/mcp"`,
+          `Bearer resource_metadata="${resourceMetadataUrl}", error="${error.code}"`,
         )
         .send({ error: error.code, message: error.message });
     }
@@ -354,13 +357,6 @@ app.all('/mcp', async (request, reply) => {
 });
 
 await app.listen({ host: environment.MCP_HOST, port: environment.MCP_PORT });
-
-function requireContext(scope: string): UserContext {
-  const ctx = context.getStore();
-  if (!ctx) throw new AuthenticationError('No authenticated MCP request context', 'invalid_token');
-  if (!ctx.scopes.has(scope)) throw new AuthenticationError(`Missing scope: ${scope}`, 'insufficient_scope');
-  return ctx;
-}
 
 function result(value: unknown) {
   const output = publicValue(value);
