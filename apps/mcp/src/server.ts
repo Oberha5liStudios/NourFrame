@@ -62,9 +62,10 @@ const domainTools = new Set([...trialTools,
   'get_grocery_list', 'update_grocery_list', 'get_activity_history', 'get_progress_summary',
   'propose_nutrition_target_update', 'save_coaching_review',
 ]);
+const mealGuidance = 'Give each meal a clear name, portion and short description. For home meals include measured ingredients per planned portion and step-by-step cooking or assembly instructions, including prep and cook minutes when useful. For restaurant meals set restaurant=true and give an exact order with size, sides and modifications. Include the restaurant name when known.';
 const descriptions: Partial<Record<PlannerAction | ProgressAction, string>> = {
   publish_meal_plan: 'Publish an existing draft using its ID and current revision.',
-  update_planned_meal: 'Edit a scheduled meal using its meal ID, meal revision, and complete meal details.',
+  update_planned_meal: 'Edit a scheduled meal using its meal ID, meal revision, and complete meal details. Preserve existing details when editing. ' + mealGuidance,
   remove_planned_meal: 'Remove a scheduled meal using its meal ID and meal revision.',
   update_grocery_list: 'Save the full desired items array using the revision from get_grocery_list. Preserve the IDs of retained items. Omitted items are removed.',
   propose_nutrition_target_update: 'Propose one or more daily calorie, protein, carbohydrate, fat or fiber targets for mobile approval. Include the reason and targetRevision returned by get_nutrition_targets. Use 0 for initial setup. Omitted targets are preserved.',
@@ -80,7 +81,7 @@ function createMcpServer() {
     {
       title: 'Create weekly meal plan',
       description:
-        'Creates the meals in the connected Tamble account. Set publish to true when the user asks to schedule or publish the plan in their Planner. For a draft, leave publish false. Reuse the idempotency key when retrying. Logging food as eaten requires a separate user action.',
+        'Creates the meals in the connected Tamble account. Set publish to true when the user asks to schedule or publish the plan in their Planner. For a draft, leave publish false. Reuse the idempotency key when retrying. Logging food as eaten requires a separate user action. ' + mealGuidance,
       inputSchema: createMealPlanSchema,
       annotations: { destructiveHint: false, idempotentHint: true, readOnlyHint: false },
     },

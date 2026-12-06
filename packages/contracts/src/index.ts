@@ -58,7 +58,13 @@ export const mealDetailsSchema = z.object({
   dayType: z.enum(['regular','training','rest']).default('regular'),
   restaurant: z.boolean().default(false),
   imageUrl: z.url({ protocol: /^https$/ }).optional(),
-  ingredients: z.array(groceryIngredientSchema).max(100).default([]),
+  description: z.string().trim().max(1000).optional().describe('Briefly describe the dish and its sides.'),
+  instructions: z.string().trim().max(5000).optional().describe('Home meals: one actionable cooking or assembly step per line, in order. Include timing and doneness cues when relevant.'),
+  prepMinutes: z.number().int().nonnegative().max(10080).optional(),
+  cookMinutes: z.number().int().nonnegative().max(10080).optional(),
+  restaurantName: z.string().trim().max(180).optional().describe('Restaurant name when known.'),
+  orderInstructions: z.string().trim().max(1000).optional().describe('Restaurant meals: what to order, including size, sides, sauces, and requested substitutions.'),
+  ingredients: z.array(groceryIngredientSchema).max(100).default([]).describe('Measured ingredients for one planned portion. Household portions are applied separately to groceries.'),
 });
 export type MealDetails = z.infer<typeof mealDetailsSchema>;
 export type GroceryIngredient = z.infer<typeof groceryIngredientSchema>;

@@ -19,6 +19,7 @@ import '../services/notification_service.dart';
 part 'editor.dart';
 part 'shopping.dart';
 part 'sample.dart';
+part 'meal_guide.dart';
 
 final weekMealsProvider =
     StreamProvider.family<List<LocalPlannedMeal>, DateTime>(
@@ -613,6 +614,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
+                                    _MealPreview(m),
                                     Text(
                                       '${fmt(jsonDecode(m.nutrientsJson)['caloriesKcal'])} kcal',
                                       style: const TextStyle(

@@ -93,6 +93,7 @@ extension _MealActions on _PlannerScreenState {
                 onPressed: () => Navigator.pop(ctx, 'portion'),
                 child: const Text('Log a different portion'),
               ),
+            _MealGuide(m),
             if (canEdit) ...[
               ListTile(
                 leading: const Icon(Icons.swap_horiz),
@@ -382,6 +383,12 @@ class _MealEditorState extends State<_MealEditor> {
   final name = TextEditingController(),
       portion = TextEditingController(),
       house = TextEditingController(),
+      description = TextEditingController(),
+      instructions = TextEditingController(),
+      venue = TextEditingController(),
+      order = TextEditingController(),
+      prep = TextEditingController(),
+      cook = TextEditingController(),
       title = TextEditingController(text: 'Weekly meal plan'),
       servings = TextEditingController(text: '1');
   final nutrientFields = {
@@ -394,7 +401,7 @@ class _MealEditorState extends State<_MealEditor> {
   bool publish = true;
   List<Json> ingredients = [];
   Json? source;
-  String? imageUrl;
+  String? imageUrl, photoPreset;
   @override
   void initState() {
     super.initState();
@@ -407,11 +414,18 @@ class _MealEditorState extends State<_MealEditor> {
     final detail = m == null
         ? <String, dynamic>{}
         : jsonDecode(m.detailsJson) as Json;
+    description.text = detail['description'] ?? '';
+    instructions.text = detail['instructions'] ?? '';
+    venue.text = detail['restaurantName'] ?? '';
+    order.text = detail['orderInstructions'] ?? '';
+    prep.text = detail['prepMinutes']?.toString() ?? '';
+    cook.text = detail['cookMinutes']?.toString() ?? '';
     house.text = fmt(detail['household'] ?? 1);
     dayType = detail['dayType'] ?? 'regular';
     restaurant = detail['restaurant'] == true;
     ingredients = (detail['ingredients'] as List? ?? []).cast<Json>().toList();
     imageUrl = detail['imageUrl'];
+    photoPreset = detail['photoPreset'];
     name.text = m?.name ?? '';
     portion.text = m?.portionDescription ?? '1 serving';
     final n = m == null ? {} : jsonDecode(m.nutrientsJson);
@@ -428,6 +442,12 @@ class _MealEditorState extends State<_MealEditor> {
       house,
       title,
       servings,
+      description,
+      instructions,
+      venue,
+      order,
+      prep,
+      cook,
       ...nutrientFields.values,
     ]) {
       c.dispose();
@@ -436,6 +456,15 @@ class _MealEditorState extends State<_MealEditor> {
   }
 
   void fromLibrary(Json f, double count) {
+    if (!identical(source, f)) {
+      description.text = f['description'] ?? '';
+      instructions.text = f['instructions'] ?? '';
+      prep.text = f['prepMinutes']?.toString() ?? '';
+      cook.text = f['cookMinutes']?.toString() ?? '';
+      photoPreset = null;
+      venue.clear();
+      order.clear();
+    }
     source = f;
     name.text = f['name'];
     portion.text = '${fmt(count)} × ${f['portion']}';
@@ -656,44 +685,112 @@ class _MealEditorState extends State<_MealEditor> {
                   ),
               ],
             ),
-            ExpansionTile(
-              title: const Text('Groceries and household'),
-              subtitle: Text(
-                '${ingredients.where((i) => i['excluded'] != true).length} ingredients',
-              ),
-              children: [
-                TextFormField(
-                  controller: house,
-                  decoration: const InputDecoration(
-                    labelText: 'Household portions to cook',
-                  ),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  validator: (v) => quantity(v, max: 100),
-                ),
-                SwitchListTile(
-                  title: const Text('Restaurant meal'),
-                  value: restaurant,
-                  onChanged: (v) => setState(() => restaurant = v),
-                ),
-                for (final i in ingredients)
-                  CheckboxListTile(
-                    value: i['excluded'] != true,
-                    onChanged: (v) => setState(() => i['excluded'] = v != true),
-                    title: Text(i['name']),
-                    subtitle: Text('${fmt(i['amount'])} ${i['unit']}'),
-                  ),
-                TextButton.icon(
-                  onPressed: () async {
-                    final i = await _itemDialog(context, 'Add ingredient');
-                    if (i != null) setState(() => ingredients.add(i));
-                  },
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add ingredient'),
-                ),
-              ],
+            SwitchListTile(
+              title: const Text('Restaurant meal'),
+              value: restaurant,
+              onChanged: (v) => setState(() => restaurant = v),
             ),
+            TextFormField(
+              controller: description,
+              maxLength: 1000,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Meal description',
+                counterText: '',
+              ),
+            ),
+            if (restaurant) ...[
+              TextFormField(
+                controller: venue,
+                maxLength: 180,
+                decoration: const InputDecoration(
+                  labelText: 'Restaurant name',
+                  counterText: '',
+                ),
+              ),
+              TextFormField(
+                controller: order,
+                maxLength: 1000,
+                minLines: 2,
+                maxLines: 5,
+                decoration: const InputDecoration(
+                  labelText: 'What to order',
+                  hintText: 'Item, size, sides, sauces or substitutions',
+                  counterText: '',
+                ),
+              ),
+            ] else ...[
+              TextFormField(
+                controller: instructions,
+                maxLength: 5000,
+                minLines: 3,
+                maxLines: 8,
+                decoration: const InputDecoration(
+                  labelText: 'Cooking instructions',
+                  helperText: 'One step per line',
+                  counterText: '',
+                ),
+              ),
+              Row(
+                children: [
+                  for (final (label, controller) in [
+                    ('Prep (min)', prep),
+                    ('Cook (min)', cook),
+                  ])
+                    Expanded(
+                      child: TextFormField(
+                        controller: controller,
+                        decoration: InputDecoration(labelText: label),
+                        keyboardType: TextInputType.number,
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return null;
+                          final minutes = int.tryParse(v.trim());
+                          return minutes == null ||
+                                  minutes < 0 ||
+                                  minutes > 10080
+                              ? 'Enter 0–10080 minutes'
+                              : null;
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            if (!restaurant)
+              ExpansionTile(
+                title: const Text('Recipe ingredients and groceries'),
+                subtitle: Text(
+                  '${ingredients.where((i) => i['excluded'] != true).length} ingredients',
+                ),
+                children: [
+                  TextFormField(
+                    controller: house,
+                    decoration: const InputDecoration(
+                      labelText: 'Household portions to cook',
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: (v) => quantity(v, max: 100),
+                  ),
+                  for (final i in ingredients)
+                    CheckboxListTile(
+                      value: i['excluded'] != true,
+                      onChanged: (v) =>
+                          setState(() => i['excluded'] = v != true),
+                      title: Text(i['name']),
+                      subtitle: Text('${fmt(i['amount'])} ${i['unit']}'),
+                    ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      final i = await _itemDialog(context, 'Add ingredient');
+                      if (i != null) setState(() => ingredients.add(i));
+                    },
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add ingredient'),
+                  ),
+                ],
+              ),
             if (widget.newPlan) ...[
               TextFormField(
                 controller: title,
@@ -745,7 +842,23 @@ class _MealEditorState extends State<_MealEditor> {
                       'portionDescription': portion.text.trim(),
                       'nutrients': n,
                       'details': {
-                        'household': double.parse(house.text),
+                        'photoPreset': ?photoPreset,
+                        if (description.text.trim().isNotEmpty)
+                          'description': description.text.trim(),
+                        if (restaurant && venue.text.trim().isNotEmpty)
+                          'restaurantName': venue.text.trim(),
+                        if (restaurant && order.text.trim().isNotEmpty)
+                          'orderInstructions': order.text.trim(),
+                        if (!restaurant && instructions.text.trim().isNotEmpty)
+                          'instructions': instructions.text.trim(),
+                        if (!restaurant && prep.text.trim().isNotEmpty)
+                          'prepMinutes': int.parse(prep.text.trim()),
+                        if (!restaurant && cook.text.trim().isNotEmpty)
+                          'cookMinutes': int.parse(cook.text.trim()),
+                        'household':
+                            restaurant && quantity(house.text, max: 100) != null
+                            ? 1
+                            : double.parse(house.text),
                         'dayType': dayType,
                         'restaurant': restaurant,
                         'imageUrl': ?imageUrl,

@@ -98,6 +98,12 @@ test('permanent authenticated connector over MCP Streamable HTTP', { skip: !data
     }
     const listed = (await client.listTools()).tools;
     assert.equal(listed.length, 18);
+    for (const name of ['create_weekly_meal_plan', 'update_planned_meal']) {
+      const schema = JSON.stringify(listed.find(tool => tool.name === name).inputSchema);
+      for (const field of ['ingredients', 'instructions', 'restaurantName', 'orderInstructions']) {
+        assert.ok(schema.includes('"' + field + '"'), name + ' should advertise ' + field);
+      }
+    }
     assert.ok(!listed.some(x => x.name === 'decide_nutrition_proposal'));
     for (const tool of listed) {
       const scope = tool._meta.securitySchemes[0].scopes[0];
@@ -153,7 +159,24 @@ test('permanent authenticated connector over MCP Streamable HTTP', { skip: !data
     publish: true, meals: [{ ...logged, scheduledAt: measuredAt }], idempotencyKey: id() });
   await health.consumePlannedMeal(mobile, { plannedMealId: logged.id, consumedAt: measuredAt,
     revision: 1, idempotencyKey: id(), servings: 0.5 });
-  const a = meal(), b = meal(), original = await plan([a, b]);
+  const a = { ...meal(), details: { description: 'A warm bean bowl', ingredients: [
+    { name: 'Beans', amount: 150, unit: 'g' }], instructions: 'Warm the beans.\nSpoon into a bowl.', prepMinutes: 2, cookMinutes: 5 } };
+  const b = { ...meal(), details: { restaurant: true, restaurantName: 'Fixture cafe',
+    orderInstructions: 'Order the small bean bowl with salsa on the side.' } };
+  const original = await plan([a, b]);
+  await t.test('a published recipe and restaurant order survive weekly and daily reads', async () => {
+    const weekly = await call('get_weekly_meal_plan', { weekStartsOn: week });
+    const daily = await call('get_daily_meal_plan', { date: week, timeZone: 'UTC' });
+    for (const result of [weekly, daily]) {
+      const recipe = result.meals.find(m => m.id === a.id).details;
+      assert.equal(recipe.instructions, a.details.instructions);
+      assert.equal(recipe.ingredients[0].amount, 150);
+      assert.equal(recipe.cookMinutes, 5);
+      const order = result.meals.find(m => m.id === b.id).details;
+      assert.equal(order.restaurantName, b.details.restaurantName);
+      assert.equal(order.orderInstructions, b.details.orderInstructions);
+    }
+  });
   await t.test('get_nutrition_history sums immutable consumed portions and preserves unknowns', async () => {
     const r = await call('get_nutrition_history', { from: date, to: week });
     assert.equal(r.entries.length, 1); assert.equal(r.entries[0].plannedMealId, logged.id);
@@ -161,12 +184,13 @@ test('permanent authenticated connector over MCP Streamable HTTP', { skip: !data
     assert.deepEqual(await call('get_nutrition_history', range, second), { entries: [], loggedTotals: null });
   });
   await t.test('update_planned_meal enforces ownership and revision', async () => {
-    const edit = mutation(a.id, 1, { meal: { ...a, name: 'Updated lunch' } });
+    const edit = mutation(a.id, 1, { meal: { ...a, name: 'Updated lunch', details: { ...a.details, instructions: 'Warm and serve with lime.' } } });
     await denied('update_planned_meal', edit, second);
     await call('update_planned_meal', edit);
     await denied('update_planned_meal', { ...edit, mutationId: id() });
     const r = await call('get_daily_meal_plan', { date: week, timeZone: 'UTC' });
     assert.equal(r.meals.find(m => m.id === a.id).name, 'Updated lunch');
+    assert.equal(r.meals.find(m => m.id === a.id).details.instructions, 'Warm and serve with lime.');
   });
   await t.test('remove_planned_meal only removes scheduled meals', async () => {
     await denied('remove_planned_meal', mutation(logged.id, 2));

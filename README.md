@@ -1,6 +1,6 @@
 # Tamble
 
-Tamble is a self-hosted, offline-capable personal health and nutrition platform. The mobile app supports meal plans, weigh-ins and a food diary with recipes, favorites, barcode lookup and daily targets. In Nutrition, tap an entry in the meal log to edit its portions, nutrition or time, or remove it from the day’s totals. The Planner supports weekly schedules, household groceries, pantry inventory and meal reminders. [Android planner test flow](docs/phase-3-report.md)
+Tamble is a self-hosted, offline-capable personal health and nutrition platform. The mobile app supports meal plans, weigh-ins and a food diary with recipes, favorites, barcode lookup and daily targets. In Nutrition, tap an entry in the meal log to edit its portions, nutrition or time, or remove it from the day’s totals. Open a scheduled meal in Planner for its ingredients and cooking steps, or the order details for a restaurant meal. The Planner supports weekly schedules, household groceries, pantry inventory and meal reminders. [Android planner test flow](docs/phase-3-report.md)
 
 Progress tracks weight trends, body composition, private photos and reports, diary adherence, weekly check-ins and coaching suggestions. [Try the Android Progress screen](docs/phase-4-report.md)
 
