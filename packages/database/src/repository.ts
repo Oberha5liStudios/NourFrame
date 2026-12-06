@@ -107,6 +107,8 @@ export class PostgresHealthRepository implements HealthRepository {
       if(receipt)return receipt as import('@healthos/domain').WeighInRecord;
       const [row]=await tx.insert(weighIns).values({id:input.id!,userSubject:ctx.subject,measuredAt:new Date(input.measuredAt),kilograms:String(input.kilograms),note:input.note??null}).onConflictDoNothing().returning();
       if(!row)throw new DomainError('Measurement ID already exists','CONFLICT');
+      await tx.insert(auditLogs).values({ id: randomUUID(), userSubject: ctx.subject, requestId: ctx.requestId,
+        action: 'weigh_in.logged', entityType: 'weigh_in', entityId: row.id, summary: {} });
       const result={...row,measuredAt:row.measuredAt.toISOString(),kilograms:Number(row.kilograms),createdAt:row.createdAt.toISOString()};
       await tx.insert(idempotencyRecords).values({userSubject:ctx.subject,operation:'logWeighIn',key:input.idempotencyKey,response:result});
       return result;

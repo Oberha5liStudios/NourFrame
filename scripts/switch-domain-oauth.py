@@ -89,16 +89,14 @@ def perform(directory):
     rollback_file = directory / "previous-images.json"
     rollback_file.write_text(json.dumps({"services": images}))
     restore = [*compose, "-f", "docker-compose.yml", "-f", str(rollback_file)]
-    print("Preparing the planner image while the current deployment is running.", flush=True)
-    run(*cmd, "build", "mcp")
-    # Reuse the deployed API and worker binaries. Only the MCP service has new server code.
-    for service in ["api", "worker"]:
-        container = output(*compose, "ps", "-q", service)
-        if container:
-            run("docker", "tag", output("docker", "inspect", "--format", "{{.Image}}", container),
-                f"nourframe-{service}:{tag}")
-        else:
-            run(*cmd, "build", service)
+    print("Building the MCP and API images with shared application services.", flush=True)
+    run(*cmd, "build", "api", "mcp")
+    worker = output(*compose, "ps", "-q", "worker")
+    if worker:
+        run("docker", "tag", output("docker", "inspect", "--format", "{{.Image}}", worker),
+            f"nourframe-worker:{tag}")
+    else:
+        run(*cmd, "build", "worker")
     run(*cmd, "run", "--rm", "-T", "--no-deps", "--entrypoint", "caddy", "caddy",
         "validate", "--adapter", "caddyfile", "--config", "/etc/caddy/Caddyfile")
     up = ["up", "-d", "--no-deps", "--no-build", "--wait", "--wait-timeout", "240", *SERVICES]

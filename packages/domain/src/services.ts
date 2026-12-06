@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { ConsumePlannedMealInput, CreateMealPlanInput, LogWeighInInput } from '@healthos/contracts';
 import type { HealthRepository } from './repositories.js';
-import { scaleNutrients } from './nutrition.js';
+import { weightStats } from './progress.js';
+import { scaleNutrients, sumNutrientsStrict } from './nutrition.js';
 import type { FoodLogRecord, UserContext } from './types.js';
 
 export class HealthService {
@@ -35,6 +36,17 @@ export class HealthService {
 
   getFoodDiary(ctx: UserContext, from: string, to: string): Promise<FoodLogRecord[]> {
     return this.repository.listFoodLogs(ctx, from, to);
+  }
+
+  async nutritionHistory(ctx: UserContext, from: string, to: string) {
+    const entries = await this.getFoodDiary(ctx, from, to);
+    return { entries, loggedTotals: entries.length ? sumNutrientsStrict(entries.map(entry => entry.nutrientsSnapshot)) : null };
+  }
+
+  async weightHistoryWithTrend(ctx: UserContext, from: string, to: string) {
+    const entries = await this.getWeightHistory(ctx, from, to);
+    const points = entries.map(entry => ({ date: entry.measuredAt.slice(0, 10), kilograms: entry.kilograms }));
+    return { entries, trend: weightStats(points, to) };
   }
 
   async logWeighIn(ctx: UserContext, input: LogWeighInInput) {

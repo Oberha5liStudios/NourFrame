@@ -245,6 +245,10 @@ export const plannerSchemas = {
   get_pantry_inventory: z.object({}),
   create_grocery_list: mutation.omit({revision:true}).extend({ list: groceryListSchema }),
   generate_grocery_list: mutation.omit({revision:true}).extend({ title: z.string().trim().min(1).max(100), planIds: z.array(uuidSchema).min(1).max(30), round: z.boolean().default(false), deductPantry: z.boolean().default(false), confirmedPantryIds: z.array(uuidSchema).max(1000).default([]) }),
+  update_grocery_list: mutation.extend({
+    items: groceryListSchema.shape.items.refine(items => new Set(items.map(i => i.id)).size === items.length,
+      'Each shopping item must have a unique ID'),
+  }),
   add_grocery_item: mutation.extend({ item: groceryItemSchema }),
   update_grocery_item: mutation.extend({ item: groceryItemSchema }),
   remove_grocery_item: mutation.extend({ itemId: uuidSchema }),

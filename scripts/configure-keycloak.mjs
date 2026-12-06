@@ -125,7 +125,7 @@ if (process.argv[2] === '--domain-planner') {
   const client = existing ?? await find();
   const path = '/clients/' + client.id;
   const scopes = await admin('/client-scopes');
-  for (const [kind, names] of [['default', ['basic']], ['optional', ['plans:read', 'plans:write', 'offline_access']]]) {
+  for (const [kind, names] of [['default', ['basic']], ['optional', ['plans:read', 'plans:write', 'health:read', 'health:write', 'profile', 'offline_access']]]) {
     const url = path + '/' + kind + '-client-scopes';
     for (const scope of await admin(url)) if (!names.includes(scope.name)) await admin(url + '/' + scope.id, 'DELETE');
     for (const name of names) {

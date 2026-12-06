@@ -2,6 +2,7 @@ import type { Nutrients } from '@healthos/contracts';
 
 export interface UserContext {
   clientId?: string;
+  displayName?: string;
   subject: string;
   scopes: ReadonlySet<string>;
   requestId: string;

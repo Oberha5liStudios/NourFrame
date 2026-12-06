@@ -24,6 +24,7 @@ import {
 import { mutation, type DB, type Tx } from './mutation.js';
 import {
   progressEntries as records,
+  users,
   weighIns,
   foodLogs,
   plannedMeals,
@@ -198,6 +199,37 @@ async function snapshot(tx: Tx, owner: string, date: string, zone: string, days:
 }
 export class ProgressService {
   constructor(private db: DB) {}
+  async userProfile(ctx: UserContext) {
+    return this.db.transaction(async tx => {
+      const [account] = await tx.select({ createdAt: users.createdAt }).from(users).where(eq(users.subject, ctx.subject));
+      const weight = (latest: boolean) => tx
+        .select({ kilograms: weighIns.kilograms, measuredAt: weighIns.measuredAt })
+        .from(weighIns).where(and(eq(weighIns.userSubject, ctx.subject), lte(weighIns.measuredAt, new Date())))
+        .orderBy(latest ? desc(weighIns.measuredAt) : weighIns.measuredAt, latest ? desc(weighIns.id) : weighIns.id).limit(1)
+        .then(([row]) => row ? { ...row, kilograms: Number(row.kilograms) } : null);
+      const latestEntry = (kind: string) => tx.select({ date: records.day, value: records.value })
+        .from(records).where(and(eq(records.userSubject, ctx.subject), eq(records.kind, kind),
+          lte(records.day, localDate(new Date(), 'UTC'))))
+        .orderBy(desc(records.day), desc(records.recordedAt), desc(records.id)).limit(1)
+        .then(([row]) => row ?? null);
+      return {
+        displayName: ctx.displayName ?? null, createdAt: account?.createdAt ?? null,
+        baseline: { firstWeighIn: await weight(false), latestWeighIn: await weight(true),
+          goal: await latestEntry('goal'), bodyComposition: await latestEntry('composition') },
+      };
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  }
+  async weeklySummary(ctx: UserContext, raw: unknown) {
+    const { date, timeZone } = progressQuery.parse(raw);
+    const s = await this.db.transaction(tx => snapshot(tx, ctx.subject, date, timeZone, 7),
+      { isolationLevel: 'repeatable read', accessMode: 'read only' });
+    const start = offsetDay(date, -6);
+    return {
+      from: start, date, timeZone, week: s.week, daily: s.daily.slice(-7),
+      weight: { ...s.weight, points: s.weight.points.filter(point => point.date >= start) },
+      targets: s.history[0]?.targets ?? null, goal: s.goal ?? null,
+    };
+  }
   async run(ctx: UserContext, name: ProgressAction, raw: unknown) {
     if (name.startsWith('get_')) {
       const q = progressQuery.parse(raw);
@@ -301,7 +333,7 @@ export class ProgressService {
             .from(nutritionTargets)
             .where(eq(nutritionTargets.userSubject, owner));
           if (!target || target.revision !== v.targetRevision) throw conflict();
-          await this.validateProposal(tx, owner, Number(v.caloriesKcal), target.targets.caloriesKcal);
+          await this.validateProposal(tx, owner, Number(v.caloriesKcal), target.targets.caloriesKcal, input.timeZone);
           const changed = await tx
             .update(nutritionTargets)
             .set({
@@ -364,7 +396,7 @@ export class ProgressService {
       if (kind === 'proposal') {
         const [t] = await tx.select().from(nutritionTargets).where(eq(nutritionTargets.userSubject, owner));
         if (!t || value.targetRevision !== t.revision) throw conflict();
-        await this.validateProposal(tx, owner, Number(value.caloriesKcal), t.targets.caloriesKcal);
+        await this.validateProposal(tx, owner, Number(value.caloriesKcal), t.targets.caloriesKcal, input.timeZone);
         value = { ...value, status: 'pending' };
       }
       if (kind === 'review' || kind === 'proposal')
@@ -382,11 +414,12 @@ export class ProgressService {
       return { id, revision: row.revision, kind, date, value };
     });
   }
-  private async validateProposal(tx: Tx, owner: string, kcal: number, previous: number | null | undefined) {
+  private async validateProposal(tx: Tx, owner: string, kcal: number, previous: number | null | undefined, zone: string) {
+    const today = localDate(new Date(), zone);
     const [g] = await tx
       .select()
       .from(records)
-      .where(and(eq(records.userSubject, owner), eq(records.kind, 'goal'), sql`${records.day}<=CURRENT_DATE`))
+      .where(and(eq(records.userSubject, owner), eq(records.kind, 'goal'), lte(records.day, today)))
       .orderBy(desc(records.day), desc(records.recordedAt))
       .limit(1);
     const [rmr] = await tx
@@ -396,7 +429,7 @@ export class ProgressService {
         and(
           eq(records.userSubject, owner),
           eq(records.kind, 'composition'),
-          sql`${records.value} ? 'measuredRmr' AND ${records.day}<=CURRENT_DATE`,
+          sql`${records.value} ? 'measuredRmr'`, lte(records.day, today),
         ),
       )
       .orderBy(desc(records.day), desc(records.recordedAt))
@@ -408,7 +441,7 @@ export class ProgressService {
         and(
           eq(records.userSubject, owner),
           eq(records.kind, 'checkin'),
-          sql`${records.day} BETWEEN CURRENT_DATE-14 AND CURRENT_DATE`,
+          sql`${records.day} BETWEEN ${offsetDay(today, -14)} AND ${today}`,
         ),
       )
       .orderBy(desc(records.day), desc(records.recordedAt))
