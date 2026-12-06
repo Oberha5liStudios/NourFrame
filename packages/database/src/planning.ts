@@ -275,6 +275,14 @@ export class PlanningService {
             if (!list) throw conflict();
             return list;
           }
+          case 'update_grocery_list': {
+            const list = await getList(tx, owner, id);
+            if (list.revision !== cmd.input.revision) throw conflict();
+            const [saved] = await tx.update(groceryLists)
+              .set({ revision: list.revision + 1, document: { ...list.document, items: cmd.input.items } })
+              .where(and(eq(groceryLists.userSubject, owner), eq(groceryLists.id, id))).returning();
+            return saved!;
+          }
           case 'add_grocery_item':
           case 'update_grocery_item':
           case 'remove_grocery_item':
@@ -312,11 +320,12 @@ export class PlanningService {
             )
               throw conflict();
             const cutoff = cmd.input.from;
+            const now = new Date();
             const dates = await mealsFor(tx, owner, [draft.id]);
             if (
               !dates.length ||
-              cutoff < localDate(new Date(), previous.timeZone) ||
-              dates.some((m) => localDate(m.scheduledAt, previous.timeZone) < cutoff)
+              cutoff < localDate(now, previous.timeZone) ||
+              dates.some((m) => m.scheduledAt < now || localDate(m.scheduledAt, previous.timeZone) < cutoff)
             )
               throw new DomainError(
                 'The replacement must contain only meals on or after the future cutoff',
@@ -334,6 +343,7 @@ export class PlanningService {
                   eq(plannedMeals.userSubject, owner),
                   eq(plannedMeals.mealPlanId, previous.id),
                   eq(plannedMeals.status, 'planned'),
+                  sql`${plannedMeals.scheduledAt} >= ${now.toISOString()}::timestamptz`,
                   sql`${plannedMeals.scheduledAt} >= (${cutoff}::date::timestamp AT TIME ZONE ${previous.timeZone})`,
                   isNull(plannedMeals.removedAt),
                 ),

@@ -66,7 +66,9 @@ export class AccessTokenVerifier {
     const missing = requiredScopes.filter((scope) => !scopes.has(scope));
     if (missing.length > 0) throw new AuthenticationError(`Missing scope: ${missing.join(', ')}`, 'insufficient_scope');
     await this.guard(payload.sub,payload.azp);
-    return { subject: payload.sub, scopes, requestId, ...(typeof payload.azp==='string'?{clientId:payload.azp}:{}) };
+    return { subject: payload.sub, scopes, requestId,
+      ...(scopes.has('profile') && typeof payload.name === 'string' ? {displayName: payload.name} : {}),
+      ...(typeof payload.azp==='string'?{clientId:payload.azp}:{}) };
   }
   private async guard(subject:string,client:unknown){
     if(!this.accountStatus)return;

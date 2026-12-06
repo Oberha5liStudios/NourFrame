@@ -10,7 +10,7 @@ const defaultScopes = ['basic', 'profile', 'healthos-api-audience', 'nourframe-c
 const optionalScopes = ['offline_access', 'health:read', 'health:write', 'plans:read', 'plans:write'];
 const requestable = new Set(['openid', 'profile', ...optionalScopes]);
 const domainPlanner = process.env.NOURFRAME_DOMAIN_PLANNER === 'true';
-const plannerScopes = ['openid', 'offline_access', 'plans:read', 'plans:write'];
+const plannerScopes = ['openid', 'offline_access', 'plans:read', 'plans:write', 'health:read', 'health:write', 'profile'];
 const clientAuthMethods = ['client_secret_basic', 'client_secret_post', 'none'];
 const tokenFile = process.env.REGISTRATION_WINDOW_FILE ?? '/registration/window.json';
 const realm = process.env.INTERNAL_REALM_URL ?? 'http://keycloak:8080/realms/healthos';
@@ -43,6 +43,9 @@ if (process.argv[2] === '--check') {
   const auth = await (await fetch(metadataUrl, options)).json();
   if (domainPlanner) {
     const oidc = await (await fetch(issuer + '/.well-known/openid-configuration', options)).json();
+    if (!['plans:read', 'plans:write', 'health:read', 'health:write'].every(scope =>
+      discovery.scopes_supported?.includes(scope) && auth.scopes_supported?.includes(scope)))
+      throw Error('The public connector must advertise its health and planning permissions');
     if (auth.issuer !== issuer || oidc.issuer !== issuer || !auth.client_id_metadata_document_supported ||
         !auth.authorization_response_iss_parameter_supported || !oidc.authorization_response_iss_parameter_supported ||
         !auth.code_challenge_methods_supported?.includes('S256') || !auth.grant_types_supported?.includes('refresh_token') ||

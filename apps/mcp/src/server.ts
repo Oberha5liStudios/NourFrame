@@ -7,7 +7,7 @@ import {
   consumePlannedMealSchema,
   createMealPlanSchema,
   dailyQuerySchema,
-  progressSchemas, personalProgressActions,type ProgressAction, plannerSchemas, plannerScope, type PlannerAction,
+  progressSchemas, progressQuery, personalProgressActions,type ProgressAction, plannerSchemas, plannerScope, type PlannerAction,
   dateRangeSchema,
   logWeighInSchema,
 } from '@healthos/contracts';
@@ -56,10 +56,24 @@ const nutrition = new NutritionService(db);
 const progress=new ProgressService(db);
 const planner=new PlanningService(db);
 const providers = new FoodProviders();
+const domainTools = new Set([...trialTools,
+  'get_user_profile', 'get_nutrition_targets', 'get_weight_history', 'log_weigh_in',
+  'get_nutrition_history', 'update_planned_meal', 'remove_planned_meal', 'replace_weekly_meal_plan',
+  'get_grocery_list', 'update_grocery_list', 'get_activity_history', 'get_progress_summary',
+  'propose_nutrition_target_update', 'save_coaching_review',
+]);
+const descriptions: Partial<Record<PlannerAction | ProgressAction, string>> = {
+  publish_meal_plan: 'Publish an existing draft using its ID and current revision.',
+  update_planned_meal: 'Edit a scheduled meal using its meal ID, meal revision, and complete meal details.',
+  remove_planned_meal: 'Remove a scheduled meal using its meal ID and meal revision.',
+  update_grocery_list: 'Save the full desired items array using the revision from get_grocery_list. Preserve the IDs of retained items. Omitted items are removed.',
+  propose_nutrition_target_update: 'Submit a calorie goal for approval in NourFrame. The current targets stay active until the user approves.',
+  save_coaching_review: 'Save weekly observations and coaching recommendations for the user to review in NourFrame.',
+};
 function createMcpServer() {
   const server = new McpServer({ name: 'healthos', title: 'NourFrame', version: '0.3.0' });
 
-  const register = scopedTools(server, () => context.getStore(), resourceMetadataUrl, plannerOnly ? trialTools : undefined);
+  const register = scopedTools(server, () => context.getStore(), resourceMetadataUrl, trialClient ? trialTools : permanentPlanner ? domainTools : undefined);
 
   register(
     'create_weekly_meal_plan', 'plans:write',
@@ -99,12 +113,28 @@ function createMcpServer() {
     async (ctx, input) => result(await service.consumePlannedMeal(ctx, input)),
   );
 
+  register('get_user_profile', 'health:read', {
+    description: 'Read the connected account profile, first and latest measured weights, goal and latest body composition.',
+    inputSchema: z.object({}), annotations: { readOnlyHint: true },
+  }, async ctx => result(await progress.userProfile(ctx)));
+
+  register('get_nutrition_history', 'health:read', {
+    description: 'Read consumed food snapshots and logged nutrient totals for an inclusive UTC date range.',
+    inputSchema: dateRangeSchema, annotations: { readOnlyHint: true },
+  }, async (ctx, input) => result(await service.nutritionHistory(ctx, input.from, input.to)));
+
+  register('replace_weekly_meal_plan', 'plans:write', {
+    description: 'Create a replacement draft for the same week with publish=false first. Pass its ID and revision, the published plan ID and revision, and the first local date to replace. Only upcoming scheduled meals are replaced. Reuse mutationId on retry.',
+    inputSchema: plannerSchemas.replace_future_meal_plan,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+  }, async (ctx, input) => result(await planner.run(ctx, 'replace_future_meal_plan', input)));
+
   register(
     'get_food_diary', 'health:read',
     {
       title: 'Get food diary',
       description:
-        'Returns actual consumed food snapshots for a date range; future planned meals are excluded.',
+        'Read actual consumed food snapshots for a date range.',
       inputSchema: dateRangeSchema,
       annotations: { readOnlyHint: true },
     },
@@ -127,14 +157,12 @@ function createMcpServer() {
     'get_weight_history', 'health:read',
     {
       title: 'Get weight history',
-      description: 'Returns the authenticated user’s measured weight history.',
+      description: 'Read measured weights and rolling trends in kilograms for an inclusive UTC date range.',
       inputSchema: dateRangeSchema,
       annotations: { readOnlyHint: true },
     },
     async (ctx, input) =>
-      result({
-        entries: await service.getWeightHistory(ctx, input.from, input.to),
-      }),
+      result(await service.weightHistoryWithTrend(ctx, input.from, input.to)),
   );
 
   register(
@@ -307,7 +335,7 @@ function createMcpServer() {
   );
   for(const name of Object.keys(plannerSchemas) as PlannerAction[]) {
     const read=name.startsWith('get_');
-    register<unknown>(name, plannerScope(name), {description:name === 'publish_meal_plan' ? 'Publish an existing NourFrame draft to the phone’s Planner. Use its id and current revision from get_weekly_meal_plan.' : name.replaceAll('_',' '),inputSchema:plannerSchemas[name],annotations:{readOnlyHint:read,idempotentHint:true,destructiveHint:name.startsWith('remove_')}},
+    register<unknown>(name, plannerScope(name), {description:descriptions[name] ?? name.replaceAll('_',' '),inputSchema:plannerSchemas[name],annotations:{readOnlyHint:read,idempotentHint:true,destructiveHint:name.startsWith('remove_') || name==='update_grocery_list'}},
       async(ctx,input)=>result(await planner.run(ctx,name,input)));
   }
   const activity=new ActivityService(db);
@@ -315,9 +343,16 @@ function createMcpServer() {
     register<unknown>(name, 'health:read', {description:name.replaceAll('_',' ')+(name==='get_walk_history' || name==='get_activity_history' ? '. Includes explicitly shared GPS walk summaries. Route coordinates are private.' : '. Includes shared Hevy training or manual check-ins.'),inputSchema:activityTools[name],annotations:{readOnlyHint:true}},async(ctx,input)=>result(await activity.read({...ctx,clientId:'assistant'},name,input)));
   }
   for(const name of Object.keys(progressSchemas) as ProgressAction[]){
-    if(personalProgressActions.has(name))continue;
+    if (personalProgressActions.has(name)) continue;
+    if (permanentPlanner && name === 'get_progress_summary') {
+      register(name, 'health:read', {
+        description: 'Read weekly intake, target adherence and measured weight through the specified local date.',
+        inputSchema: progressQuery.omit({ days: true }), annotations: { readOnlyHint: true },
+      }, async (ctx, input) => result(await progress.weeklySummary(ctx, input)));
+      continue;
+    }
     const read=name.startsWith('get_');
-    register<unknown>(name, read ? 'health:read' : 'health:write', {description:name.replaceAll('_',' '),inputSchema:progressSchemas[name],annotations:{readOnlyHint:read,idempotentHint:true,destructiveHint:name==='delete_weigh_in'}},async(ctx,input)=>result(await progress.run({...ctx,clientId:'assistant'},name,input)));
+    register<unknown>(name, read ? 'health:read' : 'health:write', {description:descriptions[name] ?? name.replaceAll('_',' '),inputSchema:progressSchemas[name],annotations:{readOnlyHint:read,idempotentHint:true,destructiveHint:name==='delete_weigh_in'}},async(ctx,input)=>result(await progress.run({...ctx,clientId:'assistant'},name,input)));
   }
   return server;
 }
@@ -330,12 +365,13 @@ else registerPublicPing(app);
 app.get('/ready',async()=>accounts.ready());
 app.get('/health', async () => ({ status: 'ok' }));
 const resourceMetadataUrl = new URL('/.well-known/oauth-protected-resource/mcp', environment.MCP_RESOURCE_URL).href;
-const plannerChallenge = `Bearer resource_metadata="${resourceMetadataUrl}", scope="plans:read plans:write"`;
+const resourceScopes = trialClient ? trialScopes : ['plans:read', 'plans:write', 'health:read', 'health:write'];
+const plannerChallenge = `Bearer resource_metadata="${resourceMetadataUrl}", scope="${resourceScopes.join(' ')}"`;
 const resourceMetadata = async () => ({
   resource_name: 'NourFrame',
   resource: environment.MCP_RESOURCE_URL,
   authorization_servers: [discovery ? new URL(environment.MCP_RESOURCE_URL).origin : environment.KEYCLOAK_ISSUER],
-  scopes_supported: plannerOnly ? trialScopes : ['health:read', 'health:write', 'plans:read', 'plans:write'],
+  scopes_supported: resourceScopes,
   bearer_methods_supported: ['header'],
 });
 app.get('/.well-known/oauth-protected-resource/mcp', resourceMetadata);

@@ -296,11 +296,19 @@ The command validates Caddy’s configuration, updates its config-file selection
 
 ### Switch the existing realm to the permanent NourFrame hostnames
 
-After all three HTTPS checks pass, run `cd /root/NourFrame && git pull --ff-only && ./scripts/switch-domain-oauth.py` on the Droplet. This stages the new environment, builds the planner image, briefly restarts the affected services, provisions the persistent ChatGPT client, and checks public OAuth discovery. On success it saves the domain configuration to the private `.env`. The existing Keycloak realm, database and account IDs continue to back both Android and ChatGPT.
+After all three HTTPS checks pass, run `cd /root/NourFrame && git pull --ff-only && ./scripts/switch-domain-oauth.py` on the Droplet. This stages the new environment, builds the API and MCP images, briefly restarts the affected services, provisions the persistent ChatGPT client, and checks public OAuth discovery. On success it saves the domain configuration to the private `.env`. The existing Keycloak realm, database and account IDs continue to back both Android and ChatGPT.
 
-Create a fresh **NourFrame** custom MCP connector using `https://mcp.nourframe.com/mcp`, **OAuth → Auto-discover** and **Client Identifier Metadata Document (CIMD)**. Keycloak handles the exact ChatGPT callback, S256 PKCE, consent and token refresh at `https://auth.nourframe.com/realms/healthos`. This deployment uses the pinned ChatGPT public client and grants meal-planning tools to opted-in accounts. The operator registration window described below applies to the separate DCR configuration.
+Create a fresh **NourFrame** custom MCP connector using `https://mcp.nourframe.com/mcp`, **OAuth → Auto-discover** and **Client Identifier Metadata Document (CIMD)**. Keycloak handles the exact ChatGPT callback, S256 PKCE, consent and token refresh at `https://auth.nourframe.com/realms/healthos`. This deployment uses the pinned ChatGPT public client and offers planning and health tools to opted-in accounts. The operator registration window described below applies to the separate DCR configuration.
 
 Install the updated Android preview over the existing app and sign in again with the same account. The preview uses `API_BASE_URL=https://api.nourframe.com` and `KEYCLOAK_ISSUER=https://auth.nourframe.com/realms/healthos`. Its database filename still resolves to the same account’s previous on-device diary and sync outbox. Re-enable fingerprint sign-in if prompted. Use the new connector to read a known dinner before testing further writes.
+
+### Update an existing NourFrame connector
+
+Run the domain switch command above on the Droplet, then refresh the tools in the existing ChatGPT connector. Reconnect and approve the health permissions to use health history, weigh-ins and coaching. The scopes are `plans:read plans:write health:read health:write`. The optional `profile` scope adds the account display name. A planning-only grant can continue to use planning tools. Assistant access must also be enabled in NourFrame.
+
+For a read-only check, ask ChatGPT “Use NourFrame to show my current nutrition targets and summarize the past seven days of logged food.” To replace meals, create an unpublished draft for the same week, then call `replace_weekly_meal_plan` with both plan revisions and the local cutoff date. Get a shopping list ID from `get_weekly_meal_plan` and read its revision before editing the items. Calorie proposals appear under **Progress → Goals & coaching** for the user to approve or decline.
+
+For the automated connector check, set `NUTRITION_TEST_DATABASE_URL` to an isolated, migrated test database. Run `pnpm build && node --test apps/mcp/test/connected-tools.test.mjs`. The suite starts a separate MCP server, signs short-lived fixture tokens, and calls the tools over Streamable HTTP.
 
 ### Test ChatGPT connectivity without signing in
 

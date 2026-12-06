@@ -96,7 +96,7 @@ test('permanent planner discovery uses Keycloak, refresh and the ChatGPT client 
   assert.equal(meta.token_endpoint, issuer + '/protocol/openid-connect/token');
   assert.ok(meta.grant_types_supported.includes('refresh_token'));
   assert.deepEqual(meta.token_endpoint_auth_methods_supported, ['none']);
-  assert.deepEqual(meta.scopes_supported, ['openid', 'offline_access', 'plans:read', 'plans:write']);
+  assert.deepEqual(meta.scopes_supported, ['openid', 'offline_access', 'plans:read', 'plans:write', 'health:read', 'health:write', 'profile']);
   assert.equal(meta.registration_endpoint, undefined);
   assert.equal((await fetch(host + '/realms/healthos/clients-registrations/openid-connect', { method: 'POST' })).status, 404);
 });
