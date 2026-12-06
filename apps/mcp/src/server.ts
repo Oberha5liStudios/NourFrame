@@ -28,8 +28,16 @@ import { registerPublicPing, serveMcpPost } from './mcp-http.js';
 import Fastify from 'fastify';
 import { z } from 'zod';
 import { scopedTools } from './scoped-tools.js';
+import { registerTrialExchange, trialScopes, trialTools } from './planner-trial.js';
 
 const environment = loadEnvironment();
+const trialClient = process.env.NOURFRAME_TRIAL_CLIENT_ID;
+const trialExpires = Number(process.env.NOURFRAME_TRIAL_EXPIRES);
+if (trialClient && (!/^nourframe-trial-[0-9a-f]{32}$/.test(trialClient) || environment.AUTH_DEV_BYPASS ||
+    environment.KEYCLOAK_AUDIENCE !== environment.MCP_RESOURCE_URL || !Number.isSafeInteger(trialExpires) ||
+    trialExpires <= Date.now() || trialExpires > Date.now() + 60 * 60_000)) {
+  throw Error('Invalid planner trial configuration');
+}
 const { db, close } = createDatabase(environment.DATABASE_URL);
 const service = new HealthService(new PostgresHealthRepository(db));
 const accounts=new AccountService(db);
@@ -42,7 +50,7 @@ const providers = new FoodProviders();
 function createMcpServer() {
   const server = new McpServer({ name: 'healthos', title: 'NourFrame', version: '0.3.0' });
 
-  const register = scopedTools(server, () => context.getStore(), resourceMetadataUrl);
+  const register = scopedTools(server, () => context.getStore(), resourceMetadataUrl, trialClient ? trialTools : undefined);
 
   register(
     'create_weekly_meal_plan', 'plans:write',
@@ -307,7 +315,8 @@ function createMcpServer() {
 const app = Fastify({ logger: { level: environment.LOG_LEVEL }, trustProxy: (_address, hop) => hop === 0, logController:new Fastify.LogController({disableRequestLogging:true}) });
 
 await app.register(rateLimit,{max:120,timeWindow:'1 minute'});
-registerPublicPing(app);
+if (trialClient) registerTrialExchange(app, trialClient, environment.MCP_RESOURCE_URL, environment.KEYCLOAK_ISSUER, trialExpires);
+else registerPublicPing(app);
 app.get('/ready',async()=>accounts.ready());
 app.get('/health', async () => ({ status: 'ok' }));
 const resourceMetadataUrl = new URL('/.well-known/oauth-protected-resource/mcp', environment.MCP_RESOURCE_URL).href;
@@ -316,7 +325,7 @@ app.get('/.well-known/oauth-protected-resource/mcp', async () => ({
   resource_name: 'NourFrame',
   resource: environment.MCP_RESOURCE_URL,
   authorization_servers: [environment.KEYCLOAK_ISSUER],
-  scopes_supported: ['health:read', 'health:write', 'plans:read', 'plans:write'],
+  scopes_supported: trialClient ? trialScopes : ['health:read', 'health:write', 'plans:read', 'plans:write'],
   bearer_methods_supported: ['header'],
 }));
 
@@ -331,8 +340,9 @@ app.all('/mcp', {
 }, async (request, reply) => {
   try {
     const ctx = await verifier.verify(request.headers.authorization, request.id);
+    if (trialClient && ctx.clientId !== trialClient) throw new AuthenticationError('Wrong planner client', 'invalid_token');
     if (request.method !== 'POST') return reply.code(405).header('Allow', 'POST').send();
-    await context.run(ctx, () => serveMcpPost(createMcpServer(), request, reply));
+    await context.run(ctx, () => serveMcpPost(createMcpServer(), request, reply, Boolean(trialClient)));
   } catch (error) {
     if (error instanceof AuthenticationError) {
       const status = error.code === 'invalid_token' ? 401 : 403;

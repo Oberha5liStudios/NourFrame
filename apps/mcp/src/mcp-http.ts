@@ -3,8 +3,8 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
-export async function serveMcpPost(server: McpServer, request: FastifyRequest, reply: FastifyReply) {
-  const transport = new StreamableHTTPServerTransport({});
+export async function serveMcpPost(server: McpServer, request: FastifyRequest, reply: FastifyReply, enableJsonResponse = false) {
+  const transport = new StreamableHTTPServerTransport({ enableJsonResponse });
   await server.connect(transport);
   reply.raw.once('close', () => void server.close());
   reply.hijack();

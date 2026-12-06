@@ -288,6 +288,14 @@ flutter build apk --debug --dart-define=AUTH_DEV_BYPASS=false \
 
 Create a separate custom MCP plugin named **NourFrame Ping**. Choose **Server URL**, enter the public MCP origin followed by `/mcp/ping`, and set **Authentication** to **None**. In a new chat, select **NourFrame Ping** and ask it to call `ping`. A successful tool call returns `pong`. On the IP deployment, `./scripts/trace-chatgpt.sh` shows incoming requests to this endpoint as `ping`. The meal planner uses the separate OAuth endpoint at `/mcp`.
 
+### Test a real meal plan through a temporary Cloudflare hostname
+
+On the deployed Ubuntu Droplet, run `./scripts/test-chatgpt-planner.sh`. The script builds a separate MCP image, starts a Cloudflare Quick Tunnel, and prints the manual OAuth settings for a new ChatGPT test plugin. Copy the exact callback from that plugin into the console. Keep the console open while connecting and testing. Use the account you sync to Android and enable **Allow connected assistants** for that account.
+
+The browser signs in at the existing Keycloak issuer. ChatGPT exchanges the PKCE code at the printed tunnel token URL. Cloudflare carries the token exchange and planner requests. Tokens are valid for 15 minutes, scoped to the dedicated client and tunnel resource. Only meal-plan read, create and publish tools are exposed. Publish a test dinner, then open its date in Planner. This writes a real plan and leaves the food diary unchanged.
+
+Press Enter when finished. The script removes the temporary containers and OAuth client, and the trial service independently rejects requests after 45 minutes. The Android API and issuer keep their usual addresses. Remove the temporary plugin from ChatGPT when finished.
+
 ### Connect ChatGPT to the meal planner
 
 The server operator runs this once when creating a shared ChatGPT plugin. From the deployed checkout on the Droplet:
