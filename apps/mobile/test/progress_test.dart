@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:healthos/src/wellness/sync.dart';
 import 'package:healthos/src/health/controller.dart';
 
@@ -47,8 +48,10 @@ void main() {
     expect(jsonDecode(queue.first.payloadJson)['input']['revision'], 0);
   });
   testWidgets(
-    'Progress opens, sample charts render and switching back leaves personal records empty',
+    'Progress shows the empty chart and then the user’s measured weight',
     (t) async {
+      final weights = StreamController<List<LocalWeighIn>>();
+      addTearDown(weights.close);
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       await t.pumpWidget(
@@ -61,23 +64,24 @@ void main() {
             progressFoodsProvider.overrideWith((_) => Stream.value([])),
             progressQueueProvider.overrideWith((_) => Stream.value([])),
             progressRecordsProvider.overrideWith((ref) => Stream.value([])),
-            progressWeightsProvider.overrideWith((ref) => Stream.value([])),
+            progressWeightsProvider.overrideWith((ref) => weights.stream),
           ],
           child: MaterialApp(
             home: Scaffold(body: ProgressScreen(onProfile: (_) {})),
           ),
         ),
       );
+      weights.add([]);
       await t.pump();
       await t.pump();
-      expect(find.text('Weight Trend'), findsOneWidget);
-      await t.tap(find.text('View sample'));
-      await t.pump();
-      expect(t.takeException(), isNull);
-      expect(find.textContaining('read-only preview'), findsOneWidget);
-      await t.tap(find.text('My progress'));
-      await t.pump();
+      expect(find.text('View sample'), findsNothing);
       expect(find.text('Log a weigh-in'), findsOneWidget);
+      weights.add([LocalWeighIn(id: 'fixture', measuredAt: DateTime.now(), kilograms: 80,
+        revision: 1, note: null)]);
+      await t.pump();
+      await t.pump();
+      expect(find.textContaining('176.4'), findsWidgets);
+      expect(find.text('Log a weigh-in'), findsNothing);
       await t.pumpWidget(const SizedBox.shrink());
       await t.pump();
     },

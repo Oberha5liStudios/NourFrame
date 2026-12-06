@@ -1,16 +1,13 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/app_database.dart';
 import '../nutrition/food.dart';
 import '../providers.dart';
 import '../services/api_service.dart';
-import '../services/notification_service.dart';
 import 'model.dart';
 
 final wellnessRowsProvider = StreamProvider((ref) {
@@ -60,45 +57,12 @@ class WellnessSync {
     var cursor = (await db.healthSetting('wellnessCursor'))['cursor'] ?? 0;
     while (true) {
       final feed = await api.activityRequest('wellness?after=$cursor');
-      cursor = feed['cursor'];
-      await db.mergeWellness((feed['rows'] as List).cast<Json>(), cursor);
+      final rows = (feed['rows'] as List).cast<Json>();
+      if (rows.isNotEmpty || feed['cursor'] != cursor) {
+        cursor = feed['cursor'];
+        await db.mergeWellness(rows, cursor);
+      }
       if (feed['more'] != true) break;
     }
   }
 }
-
-final wellnessLifecycle = Provider.autoDispose<void>((ref) {
-  final sync = ref.watch(wellnessSyncProvider),
-      db = ref.watch(databaseProvider);
-  void retry() {
-    unawaited(sync.run().catchError((Object _) {}));
-  }
-
-  final life = AppLifecycleListener(onResume: retry);
-  final first = Timer(const Duration(seconds: 2), retry);
-  final timer = Timer.periodic(const Duration(minutes: 1), (_) {
-    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-      retry();
-    }
-  });
-  Timer? debounce;
-  ref.listen(pendingProvider, (_, v) {
-    if ((v.value ?? 0) > 0) {
-      debounce?.cancel();
-      debounce = Timer(const Duration(seconds: 1), retry);
-    }
-  });
-  final schedules =
-      (db.select(
-        db.wellnessEntries,
-      )..where((r) => r.kind.equals('schedule'))).watch().listen((_) {
-        NotificationService.instance.reconcile(db).catchError((Object _) {});
-      });
-  ref.onDispose(() {
-    first.cancel();
-    timer.cancel();
-    debounce?.cancel();
-    life.dispose();
-    schedules.cancel();
-  });
-});

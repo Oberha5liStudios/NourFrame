@@ -204,14 +204,6 @@ class _RoutineState extends ConsumerState<RoutinePage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Daily routine'),
-        actions: [
-          IconButton(
-            tooltip: 'Sync routine',
-            icon: const Icon(Icons.sync),
-            onPressed: () =>
-                perform(context, ref.read(wellnessSyncProvider).run),
-          ),
-        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),

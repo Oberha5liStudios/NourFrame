@@ -158,6 +158,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(watchSyncDay(day));
     final week = plannerDate(monday);
     final docs = ref.watch(plannerDocsProvider).value ?? [];
     final plans = docs
@@ -297,7 +298,6 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                     if (v == 'summary') await summary(weekMeals);
                     if (v == 'new') await editor(null, null);
                     if (v == 'history' && plan != null) await history(plan);
-                    if (v == 'sync') await refresh();
                     if (v.startsWith('plan:')) {
                       setState(() => selectedPlan = v.substring(5));
                     }
@@ -336,10 +336,6 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                         value: 'history',
                         child: Text('Revision history'),
                       ),
-                    const PopupMenuItem(
-                      value: 'sync',
-                      child: Text('Sync planner'),
-                    ),
                   ],
                 ),
               ],

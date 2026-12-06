@@ -13,6 +13,8 @@ export function registerAccount(
   files?: ProgressFiles,
 ) {
   app.get('/ready', async () => accounts.ready());
+  app.get('/v1/account/sync-versions', async r =>
+    accounts.syncVersions(await verify.verify(r.headers.authorization, r.id, ['health:read', 'plans:read'])));
   app.get('/v1/account', async (r) => {
     const ctx = await verify.verify(r.headers.authorization, r.id, ['health:read']);
     requireMobile(ctx);

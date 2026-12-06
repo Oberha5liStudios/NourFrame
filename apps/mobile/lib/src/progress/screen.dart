@@ -57,7 +57,6 @@ class ProgressScreen extends ConsumerStatefulWidget {
 }
 
 class _ProgressScreenState extends ConsumerState<ProgressScreen> {
-  bool sample = false;
   int weeks = 8;
   DateTime? chartEnd;
   String trend = '7-day average';
@@ -143,15 +142,13 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
         );
       }
     }
-    final data = sample
-        ? ProgressData.sample(now)
-        : ProgressData(
-            health.combinedWeights(weights.requireValue, device, trainingCache),
-            composition,
-            now,
-            foods: ref.watch(progressFoodsProvider).value ?? [],
-            queue: ref.watch(progressQueueProvider).value ?? [],
-          );
+    final data = ProgressData(
+      health.combinedWeights(weights.requireValue, device, trainingCache),
+      composition,
+      now,
+      foods: ref.watch(progressFoodsProvider).value ?? [],
+      queue: ref.watch(progressQueueProvider).value ?? [],
+    );
     final kg = rows.requireValue.any(
           (r) =>
               r.id == 'weight-unit' && jsonDecode(r.document)['unit'] == 'kg',
@@ -178,16 +175,14 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
         .firstOrNull;
     final weekStart = DateTime.now();
     final cut = DateTime(weekStart.year, weekStart.month, weekStart.day - 6);
-    final imported = sample
-        ? <health.TrainingSession>[]
-        : health
-              .sessions(device, trainingCache,gps:ref.watch(wellnessHistoryProvider).gps)
-              .where(
-                (s) =>
-                    s.start >= cut.millisecondsSinceEpoch &&
-                    s.start <= weekStart.millisecondsSinceEpoch,
-              )
-              .toList();
+    final imported = health
+        .sessions(device, trainingCache,gps:ref.watch(wellnessHistoryProvider).gps)
+        .where(
+          (s) =>
+              s.start >= cut.millisecondsSinceEpoch &&
+              s.start <= weekStart.millisecondsSinceEpoch,
+        )
+        .toList();
     final planned = wk?['workoutsPlanned'] as int?,
         done = imported.isEmpty
             ? (wk?['workoutsCompleted'] as int?)
@@ -209,7 +204,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
       value: value,
       suffix: suffix,
       detail: detail,
-      onTap: sample ? null : () => open(category),
+      onTap: () => open(category),
     );
     return SafeArea(
       child: RefreshIndicator(
@@ -242,28 +237,12 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                 ),
               ],
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Progress',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => sample = !sample),
-                  child: Text(sample ? 'My progress' : 'View sample'),
-                ),
-              ],
-            ),
             Text(
-              sample
-                  ? 'Sample progress · read-only preview'
-                  : 'Track your journey, see your trends, and stay motivated.',
-              style: const TextStyle(color: muted, fontSize: 13),
+              'Progress',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                letterSpacing: -1,
+              ),
             ),
             const SizedBox(height: 14),
             Row(
@@ -399,7 +378,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                       data.weights.isEmpty
                           ? 'Your first weigh-in starts this chart.'
                           : 'No weigh-ins in this date range.',
-                      onTap: sample ? null : () => open('Weight history'),
+                      onTap: () => open('Weight history'),
                       action: 'Log weight',
                     )
                   else
@@ -416,7 +395,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             ),
             const SizedBox(height: 11),
             _Panel(
-              onTap: sample ? null : () => open('Measurements'),
+              onTap: () => open('Measurements'),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -428,7 +407,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             ),
             const SizedBox(height: 11),
             _Panel(
-              onTap: sample ? null : () => open('Diary completeness'),
+              onTap: () => open('Diary completeness'),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -458,7 +437,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             ),
             const SizedBox(height: 11),
             _Panel(
-              onTap: sample ? null : () => open('Weekly check-ins'),
+              onTap: () => open('Weekly check-ins'),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -482,24 +461,22 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                 ],
               ),
             ),
-            if (!sample) ...[
-              const SizedBox(height: 16),
-              for (final entry in {
-                'Weight history': Icons.monitor_weight_outlined,
-                'Measurements': Icons.straighten,
-                'Photos & reports': Icons.photo_library_outlined,
-                'Diary completeness': Icons.fact_check_outlined,
-                'Weekly check-ins': Icons.event_note_outlined,
-                'Goals & coaching': Icons.flag_outlined,
-              }.entries)
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 5),
-                  leading: Icon(entry.value, color: green),
-                  title: Text(entry.key),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => open(entry.key),
-                ),
-            ],
+            const SizedBox(height: 16),
+            for (final entry in {
+              'Weight history': Icons.monitor_weight_outlined,
+              'Measurements': Icons.straighten,
+              'Photos & reports': Icons.photo_library_outlined,
+              'Diary completeness': Icons.fact_check_outlined,
+              'Weekly check-ins': Icons.event_note_outlined,
+              'Goals & coaching': Icons.flag_outlined,
+            }.entries)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 5),
+                leading: Icon(entry.value, color: green),
+                title: Text(entry.key),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => open(entry.key),
+              ),
           ],
         ),
       ),

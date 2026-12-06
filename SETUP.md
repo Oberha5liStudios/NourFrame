@@ -92,7 +92,7 @@ For public MCP clients, confirm their exact redirect URI and dynamic-client-regi
 
 Install the [Phase 7 Android preview](apps/mobile/build/app/outputs/flutter-apk/NourFrame-Phase-7.apk) over the previous preview. In Planner, tap the profile icon, then **Account & privacy**. You can export device data offline. Server exports, assistant consent and deletion require a connection to your configured API. Walks, routines and trends remain under Health. [Phase 7 walkthrough](docs/phase-7-report.md)
 
-Open **Progress → View sample** for the read-only dashboard, or tap **Current Weight → Log weight** to record your own measurement. For the Phase 3 planner, open **Planner → Try a sample day** in an empty week. For the food diary, use **Nutrition → Log food → Quick entry**. The preview uses a local development session. Meal planning, grocery lists, the pantry and food logging work offline. See the [Phase 3 report](docs/phase-3-report.md) for worker configuration and verification.
+Open **Progress → Current Weight → Log weight** to record a measurement. For the Phase 3 planner, open **Planner → Try a sample day** in an empty week. For the food diary, use **Nutrition → Log food → Quick entry**. The preview uses a local development session. Meal planning, grocery lists, the pantry and food logging work offline. See the [Phase 3 report](docs/phase-3-report.md) for worker configuration and verification.
 
 For online food lookups and shared sync, configure `USDA_API_KEY` in the backend environment, start PostgreSQL, run the migrations and start the API as described above. Open Food Facts barcode lookup needs network access. Keep the preview API on loopback. With an authorized USB debugging connection and one Android phone connected:
 
@@ -104,7 +104,7 @@ API_HOST=127.0.0.1 AUTH_DEV_BYPASS=true pnpm dev:api
 "$ANDROID_HOME/platform-tools/adb" reverse tcp:3000 tcp:3000
 ```
 
-Tap **Sync** in Nutrition. The app also retries pending changes while open. Sign-in builds should use the real authenticated service configuration below. Keep the USDA key on the server.
+While signed in and open, the app checks for server changes every 10 seconds and retries queued offline edits. Pull down on a screen for an immediate refresh. Sign-in builds should use the real authenticated service configuration below. Keep the USDA key on the server.
 
 Development bypass (explicit mock auth):
 

@@ -206,7 +206,6 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
   DateTime day = DateUtils.dateOnly(DateTime.now());
   String status = '';
   bool syncing = false;
-  NutritionConflict? conflict;
   Future<void> sync() async {
     if (syncing) return;
     setState(() {
@@ -216,10 +215,9 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
     try {
       await ref.read(nutritionSyncProvider)(day);
       if (mounted) setState(() => status = 'Synced');
-    } on NutritionConflict catch (e) {
+    } on NutritionConflict {
       if (mounted) {
         setState(() {
-          conflict = e;
           status = 'This item also changed on the server.';
         });
       }
@@ -241,7 +239,7 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
   }
 
   Future<void> resolveConflict() async {
-    final c = conflict;
+    final c = ref.read(syncConflictProvider);
     if (c == null) return;
     final choice = await showDialog<bool>(
       context: context,
@@ -267,7 +265,7 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
     if (choice == null || !mounted) return;
     await c.resolve(ref.read(databaseProvider), keepLocal: choice);
     if (mounted) {
-      setState(() => conflict = null);
+      ref.read(syncConflictProvider.notifier).update(null);
       await sync();
     }
   }
@@ -386,6 +384,8 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
   );
   @override
   Widget build(BuildContext context) {
+    ref.watch(watchSyncDay(day));
+    final conflict = ref.watch(syncConflictProvider);
     final logs = ref.watch(diaryProvider(day));
     final library = ref.watch(libraryProvider).value ?? [];
     final favorites = library
@@ -587,24 +587,11 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
                 onPressed: resolveConflict,
                 child: const Text('Resolve sync conflict'),
               ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    [
-                      if (pending > 0) '$pending pending',
-                      if (status.isNotEmpty) status,
-                    ].join(' · '),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: syncing ? null : sync,
-                  icon: const Icon(Icons.sync),
-                  label: Text(syncing ? 'Syncing…' : 'Sync'),
-                ),
-              ],
-            ),
+            if (pending > 0 || status.isNotEmpty)
+              Text(
+                [if (pending > 0) '$pending pending', if (status.isNotEmpty) status].join(' · '),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
           ],
         ),
       ),

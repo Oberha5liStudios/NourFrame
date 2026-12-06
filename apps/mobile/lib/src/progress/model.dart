@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import '../database/app_database.dart';
 import '../nutrition/food.dart';
@@ -248,56 +247,5 @@ class ProgressData {
                     .length /
                 known.length;
     });
-  }
-
-  factory ProgressData.sample(DateTime now) {
-    final ws = <LocalWeighIn>[], ds = <Json>[];
-    for (int i = 0; i < 56; i++) {
-      final d = shift(now, i - 55);
-      if (i % 3 == 0 || i == 55) {
-        ws.add(
-          LocalWeighIn(
-            id: 'sample-$i',
-            measuredAt: d.add(const Duration(hours: 16)),
-            kilograms: 86.8 - i * .061 + math.sin(i * .6) * .32,
-            revision: 1,
-          ),
-        );
-      }
-      ds.add({
-        'date': dayKey(d),
-        'complete': true,
-        'target': 2200,
-        'nutrients': {'caloriesKcal': (i % 9 == 2 || i == 31) ? 2500 : 2150},
-      });
-    }
-    ProgressRecord row(String k, Json v, {int ago = 0}) => ProgressRecord(
-      id: '$k-$ago',
-      kind: k,
-      day: dayKey(shift(now, -ago)),
-      revision: 1,
-      document: jsonEncode(v),
-    );
-    return ProgressData(ws, [
-      row('composition', {
-        'method': 'DEXA',
-        'weightKg': 83.3,
-        'bodyFatPct': 22.4,
-        'fatMassKg': 18.66,
-        'fatFreeMassKg': 64.64,
-      }),
-      row('composition', {'method': 'DEXA', 'bodyFatPct': 24.1}, ago: 48),
-      row('checkin', {'workoutsPlanned': 4, 'workoutsCompleted': 3}),
-      row('cache', {
-        'daily': ds,
-        'week': {'streak': 7},
-        'energy': {
-          'kcal': 2440,
-          'basis': '28-day recorded intake and smoothed weight change',
-          'confidence': 'moderate',
-          'completeDays': 28,
-        },
-      }),
-    ], now);
   }
 }

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+
 import 'package:drift/drift.dart' show OrderingTerm;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -98,17 +98,41 @@ final apiProvider = Provider<ApiService>((ref){
     if(ref.mounted && ref.read(sessionProvider).value==session)await ref.read(eraseLocalAccountProvider)();
   });
 });
+final visibleSyncDays = Provider((ref) => <DateTime>{});
+final watchSyncDay = Provider.autoDispose.family<void, DateTime>((ref, day) {
+  final days = ref.watch(visibleSyncDays);
+  days.add(day);
+  ref.onDispose(() => days.remove(day));
+});
+
+class SyncConflict extends Notifier<NutritionConflict?> {
+  @override
+  NutritionConflict? build() {
+    ref.watch(sessionProvider);
+    return null;
+  }
+  void update(NutritionConflict? conflict) => state = conflict;
+}
+final syncConflictProvider = NotifierProvider<SyncConflict, NutritionConflict?>(SyncConflict.new);
+
 final nutritionSyncProvider = Provider((ref) {
   final db = ref.watch(databaseProvider);
   final api = ref.watch(apiProvider);
+  final visible = ref.watch(visibleSyncDays);
   Future<void> tail = Future.value();
   return (DateTime day) {
+    final selectedDays = visible.toList();
     final next = tail.then(
-      (_) => api.syncNutrition(
-        db,
-        day,
-        NotificationService.instance.localTimeZone,
-      ),
+      (_) async {
+        if (!ref.mounted) return;
+        try {
+          await api.syncNutrition(db, day, NotificationService.instance.localTimeZone, visibleDays: selectedDays);
+          if (ref.mounted && ref.read(syncConflictProvider) != null) ref.read(syncConflictProvider.notifier).update(null);
+        } on NutritionConflict catch (e) {
+          if (ref.mounted) ref.read(syncConflictProvider.notifier).update(e);
+          rethrow;
+        }
+      },
     );
     tail = next.catchError((Object _) {});
     return next;
@@ -123,54 +147,4 @@ final planPushProvider = Provider((ref) {
   );
   ref.onDispose(push.dispose);
   return push;
-});
-
-final backgroundNutritionSync = Provider.autoDispose<void>((ref) {
-  final sync = ref.watch(nutritionSyncProvider);
-  final push = ref.watch(planPushProvider);
-  var inFlight = false;
-  Future<void> attempt() async {
-    if (inFlight ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) {
-      return;
-    }
-    inFlight = true;
-    try {
-      await sync(DateTime.now());
-      await push.refresh();
-    } catch (_) {
-      /* Pending records retry on resume or at the next interval. */
-    } finally {
-      inFlight = false;
-    }
-  }
-
-  final db = ref.watch(databaseProvider);
-  Timer? reminderTimer;
-  final reminderChanges = db.select(db.localPlannedMeals).watch().listen((_) {
-    reminderTimer?.cancel();
-    reminderTimer = Timer(const Duration(milliseconds: 250), () {
-      NotificationService.instance.reconcile(db).catchError((Object _) {});
-    });
-  });
-  Timer? debounce;
-  ref.listen(pendingProvider, (previous, next) {
-    if ((next.value ?? 0) > 0 && next.value != previous?.value) {
-      debounce?.cancel();
-      debounce = Timer(const Duration(seconds: 2), attempt);
-    }
-  });
-  final lifecycle = AppLifecycleListener(onResume: attempt);
-  final retry = Timer.periodic(const Duration(minutes: 1), (_) {
-    attempt();
-  });
-  final first = Timer(const Duration(seconds: 1), attempt);
-  ref.onDispose(() {
-    reminderTimer?.cancel();
-    reminderChanges.cancel();
-    lifecycle.dispose();
-    first.cancel();
-    retry.cancel();
-    debounce?.cancel();
-  });
 });

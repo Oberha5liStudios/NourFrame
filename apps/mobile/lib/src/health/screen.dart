@@ -310,32 +310,6 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                   ],
                 ),
               ),
-            if (selected.isNotEmpty)
-              _Section(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Import details', style: _heading),
-                    for (final k in selected)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(metricNames[k]!),
-                        subtitle: Text(
-                          (days.mirror
-                                      .where(
-                                        (d) =>
-                                            d['day'] == key && d['metric'] == k,
-                                      )
-                                      .firstOrNull?['source'] ??
-                                  config['coverage']?[k] ??
-                                  'Ready')
-                              .toString(),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
             OutlinedButton.icon(
               onPressed: connections,
               icon: const Icon(Icons.tune),

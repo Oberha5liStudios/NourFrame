@@ -64,12 +64,38 @@ test('private account lifecycle covers export, consent, revocation, retention an
     assert.equal((await call('PUT', '/assistant', 'read', { enabled: false })).statusCode, 403);
     assert.equal((await call('PUT', '/assistant', 'A', { enabled: false })).json().assistantAccess, false);
     await db.$client`insert into users(subject) values(${other})`;
+    const versions = async (token = 'A') => {
+      const response = await call('GET', '/sync-versions', token);
+      assert.equal(response.statusCode, 200);
+      return response.json();
+    };
+    assert.equal((await call('GET', '/sync-versions', 'assistant')).statusCode, 403);
+    const initial = await versions(), outside = await versions('B');
+    assert.deepEqual(initial, {nutrition: '0', wellness: '0', training: '0'});
+    const planId = id();
+    await db.$client`insert into meal_plans(id,user_subject,week_starts_on,time_zone,title,status)
+      values(${planId},${owner},'2026-01-05','UTC','Fixture','published')`;
+    const changed = await versions();
+    assert.notEqual(changed.nutrition, initial.nutrition);
+    assert.deepEqual(await versions(), changed);
+    assert.deepEqual(await versions('B'), outside);
+    assert.equal((await nutrition.day({ subject: owner }, '2026-01-05', 'UTC')).entries.length, 0);
+    await assert.rejects(db.$client.begin(async tx => {
+      await tx`update meal_plans set title='Rollback fixture' where id=${planId}`;
+      throw Error('rollback fixture');
+    }), /rollback fixture/);
+    assert.deepEqual(await versions(), changed);
+    await db.$client`delete from meal_plans where id=${planId}`;
+    assert.notEqual((await versions()).nutrition, changed.nutrition);
     for (const [subject, ml] of [
       [owner, 250],
       [other, 777],
     ])
       await db.$client`insert into wellness_entries(owner,id,kind,day,revision,value) values(${subject},${id()},'water',current_date,1,${JSON.stringify({ kind: 'water', ml })}::jsonb)`;
     await db.$client`insert into hevy_links(owner,generation,secret) values(${owner},${id()},'private-fixture-credential')`;
+    assert.notEqual((await versions()).wellness, initial.wellness);
+    assert.notEqual((await versions()).training, initial.training);
+    assert.equal((await versions('B')).training, outside.training);
     const [old] =
       await db.$client`insert into audit_logs(id,user_subject,request_id,action,entity_type,entity_id,summary,created_at) values(gen_random_uuid(),${owner},'old','record','fixture','self','{}',now()-interval '4000 days') returning id`;
     await accounts.maintain(3650, async () => {});

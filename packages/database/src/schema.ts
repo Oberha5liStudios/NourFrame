@@ -8,6 +8,7 @@ export const planStatus = pgEnum('meal_plan_status', ['draft', 'published', 'arc
 export const mealStatus = pgEnum('planned_meal_status', ['planned', 'consumed', 'skipped']);
 
 export const users = pgTable('users', {
+  mobileSyncRevision: bigint('mobile_sync_revision', { mode: 'bigint' }).notNull().default(0n),
   subject: varchar('subject', { length: 255 }).primaryKey(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),

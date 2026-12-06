@@ -143,7 +143,19 @@ class ApiService {
     return response.data!;
   }
 
-  Future<void> syncNutrition(AppDatabase db, DateTime date, String zone) async {
+  Future<Map<String, String>> syncVersions() async {
+    try {
+      final result = (await _dio.get<Json>('/v1/account/sync-versions')).data!;
+      return {for (final key in ['nutrition', 'wellness', 'training']) key: result[key] as String};
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 404) rethrow;
+      // A phone can update before its server. Keep the previous minute-based refresh.
+      final minute = (DateTime.now().millisecondsSinceEpoch ~/ 60000).toString();
+      return {'nutrition': minute, 'wellness': minute, 'training': minute};
+    }
+  }
+
+  Future<void> syncNutrition(AppDatabase db, DateTime date, String zone, {List<DateTime> visibleDays = const []}) async {
     final queued = await (db.select(
       db.syncOutbox,
     )..orderBy([(r) => OrderingTerm.asc(r.rowId)])).get();
@@ -302,8 +314,11 @@ class ApiService {
         await pullWeek(db, DateTime.parse(w));
       }
     }
-    await pullWeek(db, date);
-    await pullWeek(db, DateTime(date.year, date.month, date.day + 7));
+    final days = {for (final d in [date, ...visibleDays]) DateTime(d.year, d.month, d.day)};
+    final weeks = {for (final day in days) plannerMonday(day), plannerMonday(DateTime(date.year, date.month, date.day + 7))};
+    for (final week in weeks) {
+      await pullWeek(db, week);
+    }
     String? cursor;
     do {
       final page = (await _dio.get<Json>(
@@ -337,6 +352,19 @@ class ApiService {
       });
       cursor = page['next'] as String?;
     } while (cursor != null);
+    for (final day in days) {
+      await _pullDiaryDay(db, day, zone);
+    }
+    final now = DateTime.now();
+    final snapshot = await progress('get_progress_summary', {
+      'date': plannerDate(now),
+      'timeZone': zone,
+      'days': 366,
+    });
+    await db.mergeProgress(snapshot);
+  }
+
+  Future<void> _pullDiaryDay(AppDatabase db, DateTime date, String zone) async {
     final day = (await _dio.get<Json>(
       '/v1/nutrition/day',
       queryParameters: {
@@ -354,13 +382,6 @@ class ApiService {
         await _cacheEntry(db, entry);
       }
     });
-    final now = DateTime.now();
-    final snapshot = await progress('get_progress_summary', {
-      'date': plannerDate(now),
-      'timeZone': zone,
-      'days': 366,
-    });
-    await db.mergeProgress(snapshot);
   }
 
   Future<Json> progress(String action, Json input) async =>

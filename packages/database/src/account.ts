@@ -30,6 +30,14 @@ export class AccountService {
     await this.db.$client`select owner from account_privacy limit 1`;
     return { status: 'ready' };
   }
+  async syncVersions(ctx: UserContext) {
+    requireMobile(ctx);
+    const [versions] = await this.db.$client`select
+      coalesce((select mobile_sync_revision::text from users where subject=${ctx.subject}), '0') as nutrition,
+      coalesce((select change::text from wellness_entries where owner=${ctx.subject} order by change desc limit 1), '0') as wellness,
+      coalesce((select xmin::text from hevy_links where owner=${ctx.subject}), '0') as training`;
+    return versions!;
+  }
   async status(subject: string) {
     const [r] = await this.db.$client`select
       exists(select from account_erasures where subject_hash=${subjectHash(subject)}) as closed,

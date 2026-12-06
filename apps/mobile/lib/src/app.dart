@@ -6,6 +6,7 @@ import 'services/auth_service.dart';
 import 'account/native_sign_in.dart';
 import 'account/privacy.dart';
 import 'account/device_lock.dart';
+import 'auto_sync.dart';
 import 'services/mobile_authorization.dart';
 import 'account/screen.dart';
 import 'wellness/routine.dart';
@@ -87,7 +88,7 @@ class AuthGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
     if(session.isLoading)return const Material(color:Colors.white,child:Center(child:CircularProgressIndicator(color:Color(0xff28854b))));
-    if(session.value!=null){ref.watch(backgroundNutritionSync);ref.watch(foregroundHealthProvider);ref.watch(wellnessLifecycle);ref.watch(recorderProvider);}
+    if(session.value!=null){ref.watch(foregroundSyncProvider);ref.watch(foregroundHealthProvider);ref.watch(recorderProvider);}
     return session.when(
       loading: () => const Material(color: Colors.white, child: Center(child: CircularProgressIndicator(color: Color(0xff28854b)))),
       error: (error, _) => LoginScreen(error: error.toString()),
@@ -272,15 +273,12 @@ class TodayScreen extends ConsumerWidget {
                   Expanded(child: InkWell(onTap:()=>context.go('/health'),child:_MetricCard(icon: Icons.directions_walk_rounded, label: 'Steps', value: metricValue('steps',steps), subtitle: steps==null?'Open Health':'Device activity'))),
                 ]),
                 const SizedBox(height: 24),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text('Today’s meals', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-                  TextButton.icon(onPressed: () => _sync(ref), icon: const Icon(Icons.sync_rounded, size: 18), label: const Text('Sync')),
-                ]),
+                Text('Today’s meals', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                 meals.when(
                   loading: () => const Padding(padding: EdgeInsets.all(36), child: Center(child: CircularProgressIndicator())),
                   error: (error, _) => _EmptyState(icon: Icons.cloud_off_rounded, title: 'Showing cached data', message: 'Sync is unavailable. Pull down when the server is reachable.\n$error'),
                   data: (items) => items.isEmpty
-                      ? const _EmptyState(icon: Icons.calendar_today_rounded, title: 'No meals scheduled', message: 'Publish a plan through NourFrame or MCP, then pull to sync it here.')
+                      ? const _EmptyState(icon: Icons.calendar_today_rounded, title: 'No meals scheduled', message: 'Published meals for today appear here.')
                       : Column(children: [for (final meal in items) Padding(padding: const EdgeInsets.only(bottom: 12), child: _MealCard(meal: meal))]),
                 ),
                 const SizedBox(height: 20),
