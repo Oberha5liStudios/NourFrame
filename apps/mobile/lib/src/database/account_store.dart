@@ -87,6 +87,9 @@ Future<void> eraseAccountFiles(String filename) async {
   final accountCache = Directory(p.join(cache.path, 'nourframe-$filename'));
   if (await accountCache.exists()) await accountCache.delete(recursive: true);
   for (final name in [
+    'Tamble-device.ndjson',
+    'Tamble-server.ndjson',
+    'Tamble-health.json',
     'NourFrame-device.ndjson',
     'NourFrame-server.ndjson',
     'NourFrame-health.json',

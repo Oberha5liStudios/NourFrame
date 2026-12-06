@@ -39,9 +39,9 @@ export function registerActivity(
       .object({ state: z.string().min(32).max(128), code: z.string().min(1).max(2000) })
       .safeParse(r.query);
     reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer').type('text/plain');
-    if (!q.success) return reply.code(400).send('Connection was not completed. Return to NourFrame.');
+    if (!q.success) return reply.code(400).send('Connection was not completed. Return to Tamble.');
     await hevy.finishOAuth(q.data.state, q.data.code);
-    return 'Hevy connected. Return to NourFrame and tap Check connection to see your workouts.';
+    return 'Hevy connected. Return to Tamble and tap Check connection to see your workouts.';
   });
   app.post('/v1/activity/hevy/sync', async (r) => hevy.sync((await mobile(r, true)).subject));
   app.put('/v1/activity/hevy/sharing', async (r) =>

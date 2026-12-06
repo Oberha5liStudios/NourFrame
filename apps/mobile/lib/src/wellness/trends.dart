@@ -5,10 +5,9 @@ import 'package:intl/intl.dart';
 import '../health/controller.dart';
 import '../health/data.dart';
 import '../providers.dart';
-import 'model.dart';
 import 'routine.dart';
 import 'sync.dart';
-import 'walk_screen.dart' show stat;
+import 'walk_screen.dart' show WalkSummary, stat;
 
 class ActivityTrends extends ConsumerStatefulWidget {
   const ActivityTrends({super.key});
@@ -29,12 +28,6 @@ class _TrendsState extends ConsumerState<ActivityTrends> {
         records = ref.watch(healthRowsProvider).value ?? [],
         activity = ActivityDays(records),
         goals = history.goals;
-    final current = WalkPeriod(history, now, period),
-        previous = WalkPeriod(
-          history,
-          DateTime(now.year, now.month, now.day - period),
-          period,
-        );
     final weights = combinedWeights(
       ref.watch(progressWeightsProvider).value ?? [],
       records,
@@ -54,40 +47,10 @@ class _TrendsState extends ConsumerState<ActivityTrends> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 7, label: Text('7 days')),
-              ButtonSegment(value: 28, label: Text('28 days')),
-            ],
-            selected: {period},
-            onSelectionChanged: (v) => setState(() => period = v.first),
+          WalkSummary(
+            period: period,
+            onPeriodChanged: (value) => setState(() => period = value),
           ),
-          const SizedBox(height: 12),
-          Panel([
-            heading('GPS walking'),
-            Text(
-              '${DateFormat.MMMd().format(days.last)} – ${DateFormat.MMMd().format(now)}',
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 20,
-              runSpacing: 10,
-              children: [
-                stat('Walks', '${current.count}'),
-                stat('Distance', distance(current.meters)),
-                stat('Active time', elapsed(current.activeMs)),
-                stat('Average pace', pace(current.meters, current.activeMs)),
-              ],
-            ),
-            const Divider(),
-            Text(
-              'Previous $period days · ${previous.count} walks · ${distance(previous.meters)}',
-            ),
-            TextButton(
-              onPressed: () => editGoals(context, ref, field: 'walkMinutes'),
-              child: Text('Walking goal · ${goals['walkMinutes']} min'),
-            ),
-          ]),
           Panel([
             heading('Daily steps'),
             const SizedBox(height: 10),

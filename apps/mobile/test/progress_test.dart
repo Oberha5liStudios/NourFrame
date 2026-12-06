@@ -54,13 +54,20 @@ void main() {
       addTearDown(weights.close);
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
+      final now = DateTime.now();
+      final stamp = DateTime(now.year, now.month, now.day - 1, 12).millisecondsSinceEpoch;
       await t.pumpWidget(
         ProviderScope(
           overrides: [
             databaseProvider.overrideWithValue(db),
-            healthSettingsProvider.overrideWith((_) => Stream.value({})),
+            healthSettingsProvider.overrideWith((_) => Stream.value({
+              'config': {'categories': ['weight', 'bodyFat']},
+            })),
             wellnessRowsProvider.overrideWith((_)=>Stream.value([])),
-            healthRowsProvider.overrideWith((_) => Stream.value([])),
+            healthRowsProvider.overrideWith((_) => Stream.value([
+              HealthSample(metric: 'bodyFat', source: 'fixture', externalId: 'sample',
+                startMs: stamp, endMs: stamp, amount: 21, label: ''),
+            ])),
             progressFoodsProvider.overrideWith((_) => Stream.value([])),
             progressQueueProvider.overrideWith((_) => Stream.value([])),
             progressRecordsProvider.overrideWith((ref) => Stream.value([])),
@@ -74,6 +81,10 @@ void main() {
       weights.add([]);
       await t.pump();
       await t.pump();
+      expect(find.text('Body measurements'), findsNothing);
+      expect(find.text('Current Weight'), findsOneWidget);
+      expect(find.text('Body Fat'), findsOneWidget);
+      expect(find.textContaining('21.0'), findsWidgets);
       expect(find.text('View sample'), findsNothing);
       expect(find.text('Log a weigh-in'), findsOneWidget);
       weights.add([LocalWeighIn(id: 'fixture', measuredAt: DateTime.now(), kilograms: 80,

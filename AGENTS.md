@@ -1,11 +1,11 @@
-# NourFrame development guide
+# Tamble development guide
 
 ## Scope and product rules
 
-- The current app name is **NourFrame**. Use this spelling in user-facing text and project documentation.
+- The current app name is **Tamble**. Use this spelling in user-facing text and project documentation.
 - Use the [four-screen design reference](https://chatgpt.com/s/m_6b13ae93d4188191a0cdc5673b61f123) for Today, Nutrition, Planner and Progress. Use actual stored measurements and user-selected targets in its rings, bars and meal lists.
-- Keep NourFrame in its light theme regardless of the device appearance setting.
-- NourFrame is an offline-capable Flutter client backed by a TypeScript modular monolith.
+- Keep Tamble in its light theme regardless of the device appearance setting.
+- Tamble is an offline-capable Flutter client backed by a TypeScript modular monolith.
 - Never treat a planned meal as consumed. Consumption always creates an immutable nutrition snapshot after an explicit user action.
 - Missing nutrient values are `null`/unknown, never zero.
 - Health, location, credentials, and tokens are sensitive. Never log them or place real user data in fixtures.

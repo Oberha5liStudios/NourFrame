@@ -18,6 +18,7 @@ class WalkPage extends ConsumerStatefulWidget {
 
 class _WalkPageState extends ConsumerState<WalkPage> {
   bool busy = false;
+  int period = 7;
   Future<void> act(Future<void> Function() f) async {
     if (busy) return;
     setState(() => busy = true);
@@ -38,7 +39,11 @@ class _WalkPageState extends ConsumerState<WalkPage> {
       appBar: AppBar(title: const Text('Walks')),
       body: ListenableBuilder(
         listenable: recorder,
-        builder: (ctx, _) => ListView(
+        child: WalkSummary(
+          period: period,
+          onPeriodChanged: (value) => setState(() => period = value),
+        ),
+        builder: (ctx, summary) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
             Panel([
@@ -59,8 +64,6 @@ class _WalkPageState extends ConsumerState<WalkPage> {
               ),
               const SizedBox(height: 8),
               if (!recorder.hasWalk) ...[
-                Text('Walking goal · ${history.goals['walkMinutes']} min'),
-                const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: busy
                       ? null
@@ -68,7 +71,7 @@ class _WalkPageState extends ConsumerState<WalkPage> {
                           if (await ask(
                             context,
                             'Record a walk?',
-                            'NourFrame uses precise location during this walk, including with the screen locked. Pausing or finishing stops tracking. Route points stay on this phone unless you choose to back them up.',
+                            'Tamble uses precise location during this walk, including with the screen locked. Pausing or finishing stops tracking. Route points stay on this phone unless you choose to back them up.',
                             'Start walk',
                           )) {
                             await recorder.start();
@@ -150,6 +153,7 @@ class _WalkPageState extends ConsumerState<WalkPage> {
                 ),
               ],
             ]),
+            summary!,
             Panel([
               heading('Walk history'),
               if (history.walks.isEmpty)
@@ -179,6 +183,69 @@ class _WalkPageState extends ConsumerState<WalkPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class WalkSummary extends ConsumerWidget {
+  const WalkSummary({
+    super.key,
+    required this.period,
+    required this.onPeriodChanged,
+  });
+
+  final int period;
+  final ValueChanged<int> onPeriodChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final history = ref.watch(wellnessHistoryProvider);
+    final now = DateTime.now();
+    final first = DateTime(now.year, now.month, now.day - period + 1);
+    final current = WalkPeriod(history, now, period);
+    final previous = WalkPeriod(
+      history,
+      DateTime(now.year, now.month, now.day - period),
+      period,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<int>(
+          segments: const [
+            ButtonSegment(value: 7, label: Text('7 days')),
+            ButtonSegment(value: 28, label: Text('28 days')),
+          ],
+          selected: {period},
+          onSelectionChanged: (v) => onPeriodChanged(v.first),
+        ),
+        const SizedBox(height: 12),
+        Panel([
+          heading('Walking summary'),
+          Text(
+            '${DateFormat.MMMd().format(first)} – ${DateFormat.MMMd().format(now)}',
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 20,
+            runSpacing: 10,
+            children: [
+              stat('Walks', '${current.count}'),
+              stat('Distance', distance(current.meters)),
+              stat('Active time', elapsed(current.activeMs)),
+              stat('Average pace', pace(current.meters, current.activeMs)),
+            ],
+          ),
+          const Divider(),
+          Text(
+            'Previous $period days · ${previous.count} walks · ${distance(previous.meters)}',
+          ),
+          TextButton(
+            onPressed: () => editGoals(context, ref, field: 'walkMinutes'),
+            child: Text('Walking goal · ${history.goals['walkMinutes']} min'),
+          ),
+        ]),
+      ],
     );
   }
 }
@@ -289,7 +356,7 @@ class WalkDetail extends ConsumerWidget {
               contentPadding: EdgeInsets.zero,
               title: const Text('Back up this route'),
               subtitle: const Text(
-                'Include this walk’s coordinates on your NourFrame server.',
+                'Include this walk’s coordinates on your Tamble server.',
               ),
               value: v['route'] != null,
               onChanged: fixes.isEmpty && v['route'] == null

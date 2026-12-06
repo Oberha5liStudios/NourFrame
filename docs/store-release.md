@@ -1,6 +1,6 @@
-# NourFrame store release preparation
+# Tamble store release preparation
 
-The Android preview uses development authentication. Build store artifacts with the production issuer, API origin and owner-controlled signing credentials. Confirm the Android application ID and Apple bundle ID before the first listing. Both currently use `com.healthos.healthos`. Future updates for an existing listing must retain its identifier and signing identity.
+The Tamble Android preview uses the production sign-in under auth.nourframe.com. Local development builds can enable the development bypass. Build store artifacts with the production issuer, API origin and owner-controlled signing credentials. Confirm the Android application ID and Apple bundle ID before the first listing. Both currently use `com.healthos.healthos`. Future updates for an existing listing must retain its identifier and signing identity.
 
 ## Disclosures for the operator
 

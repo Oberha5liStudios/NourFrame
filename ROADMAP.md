@@ -1,4 +1,4 @@
-# NourFrame roadmap
+# Tamble roadmap
 
 Status legend: `[x]` implemented and verified, `[~]` implemented but external validation blocked, `[ ]` not implemented.
 

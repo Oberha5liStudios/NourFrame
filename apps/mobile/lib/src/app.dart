@@ -39,15 +39,46 @@ final _router = GoRouter(
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => AppScaffold(shell: shell),
       branches: [
-        StatefulShellBranch(routes: [GoRoute(path: '/today', builder: (_, _) => const TodayScreen())]),
-        StatefulShellBranch(routes: [GoRoute(path: '/nutrition', builder: (_, _) => const NutritionScreen())]),
-        StatefulShellBranch(routes: [GoRoute(path: '/planner', builder: (context, state) => PlannerScreen(onProfile:(ref)=>_showSettings(context,ref),mealId:state.uri.queryParameters['meal'],action:state.uri.queryParameters['action'],showReminders:state.uri.queryParameters['settings']=='reminders',expectedRevision:int.tryParse(state.uri.queryParameters['revision']??''),key:ValueKey(state.uri.queryParameters['tap'])))]),
-        StatefulShellBranch(routes: [GoRoute(path: '/progress', builder: (context, _) => ProgressScreen(onProfile:(ref)=>_showSettings(context,ref)))]),
-        StatefulShellBranch(routes: [GoRoute(path: '/health', builder: (context, _) => HealthScreen(onProfile:(ref)=>_showSettings(context,ref)),routes:[GoRoute(path:'walks',builder:(_,_)=>const WalkPage()),GoRoute(path:'routine',builder:(_,_)=>const RoutinePage()),GoRoute(path:'trends',builder:(_,_)=>const ActivityTrends())])]),
+        _tab('/today', (_, _) => const TodayScreen()),
+        _tab('/nutrition', (_, _) => const NutritionScreen()),
+        _tab('/planner', (context, state) => PlannerScreen(
+          onProfile: (ref) => _showSettings(context, ref),
+          mealId: state.uri.queryParameters['meal'],
+          action: state.uri.queryParameters['action'],
+          showReminders: state.uri.queryParameters['settings'] == 'reminders',
+          expectedRevision: int.tryParse(state.uri.queryParameters['revision'] ?? ''),
+          key: ValueKey(state.uri.queryParameters['tap']),
+        )),
+        _tab('/progress', (context, _) => ProgressScreen(onProfile: (ref) => _showSettings(context, ref))),
+        _tab('/health', (context, state) => HealthScreen(
+          key: ValueKey(state.uri.queryParameters['tap']),
+          openRoutine: state.uri.queryParameters['section'] == 'routine',
+          onProfile: (ref) => _showSettings(context, ref, showConnections: true),
+        ), routes: [
+          GoRoute(path: 'connections', builder: (_, _) => const ConnectionsPage()),
+          GoRoute(path: 'walks', redirect: (_, _) => '/walks'),
+          GoRoute(path: 'routine', redirect: (_, _) => '/health?section=routine&tap=${DateTime.now().microsecondsSinceEpoch}'),
+          GoRoute(path: 'trends', builder: (_, _) => const ActivityTrends()),
+        ]),
+        _tab('/walks', (_, _) => const WalkPage()),
       ],
     ),
   ],
 );
+
+StatefulShellBranch _tab(String path, GoRouterWidgetBuilder builder, {List<RouteBase> routes = const []}) {
+  return StatefulShellBranch(initialLocation: path, routes: [
+    GoRoute(
+      path: path,
+      routes: routes,
+      // A fresh root page also discards its scroll storage and any pushed detail screens.
+      pageBuilder: (context, state) => NoTransitionPage<void>(
+        key: ValueKey((path, state.extra)),
+        child: Builder(builder: (pageContext) => builder(pageContext, state)),
+      ),
+    ),
+  ]);
+}
 
 class HealthOsApp extends StatelessWidget {
   const HealthOsApp({super.key});
@@ -57,7 +88,7 @@ class HealthOsApp extends StatelessWidget {
     NotificationService.instance.onRoute=(path)=>_router.go(path);
     const seed = Color(0xFF28854B);
     return MaterialApp.router(
-      title: 'NourFrame',
+      title: 'Tamble',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.light,
       theme: _theme(seed),
@@ -147,7 +178,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
               const Spacer(),
               const Icon(Icons.spa_rounded, color: Color(0xFF28854B), size: 52),
               const SizedBox(height: 20),
-              Text('NourFrame', style: Theme.of(context).textTheme.displaySmall?.copyWith(color: const Color(0xff17261e), fontWeight: FontWeight.w800)),
+              Text('Tamble', style: Theme.of(context).textTheme.displaySmall?.copyWith(color: const Color(0xff17261e), fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
               Text('Your nutrition, plans, and progress — private, connected, and available offline.', style: Theme.of(context).textTheme.titleMedium?.copyWith(color: const Color(0xff53655a), height: 1.4)),
               const Spacer(),
@@ -215,27 +246,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with WidgetsBindingOb
 
 }
 
-class AppScaffold extends ConsumerWidget {
+class AppScaffold extends ConsumerStatefulWidget {
   const AppScaffold({required this.shell, super.key});
   final StatefulNavigationShell shell;
 
   @override
-  Widget build(BuildContext context,WidgetRef ref) {
+  ConsumerState<AppScaffold> createState() => _AppScaffoldState();
+}
+
+class _AppScaffoldState extends ConsumerState<AppScaffold> {
+  int tabVisit = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final shell = widget.shell;
     final recorder=ref.watch(recorderProvider);
     return Scaffold(
       body: Column(children:[Expanded(child:shell),ListenableBuilder(listenable:recorder,builder:(ctx,_){
-        if(!recorder.hasWalk || GoRouterState.of(context).uri.path=='/health/walks')return const SizedBox.shrink();
-        return Material(color:const Color(0xffe2f2e7),child:ListTile(dense:true,leading:const Icon(Icons.directions_walk),title:Text(recorder.running?'Walk recording':'Walk paused'),trailing:const Icon(Icons.chevron_right),onTap:()=>ctx.go('/health/walks')));
+        if(!recorder.hasWalk || GoRouterState.of(context).uri.path=='/walks')return const SizedBox.shrink();
+        return Material(color:const Color(0xffe2f2e7),child:ListTile(dense:true,leading:const Icon(Icons.directions_walk),title:Text(recorder.running?'Walk recording':'Walk paused'),trailing:const Icon(Icons.chevron_right),onTap:()=>ctx.go('/walks')));
       })]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: shell.currentIndex,
-        onDestinationSelected: (index) => shell.goBranch(index, initialLocation: index == shell.currentIndex),
+        onDestinationSelected: (index) => context.go(shell.route.branches[index].initialLocation!, extra: ++tabVisit),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today_rounded), label: 'Today'),
           NavigationDestination(icon: Icon(Icons.restaurant_outlined), selectedIcon: Icon(Icons.restaurant_rounded), label: 'Nutrition'),
           NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month_rounded), label: 'Planner'),
           NavigationDestination(icon: Icon(Icons.insights_outlined), selectedIcon: Icon(Icons.insights_rounded), label: 'Progress'),
           NavigationDestination(icon: Icon(Icons.favorite_outline), selectedIcon: Icon(Icons.favorite_rounded), label: 'Health'),
+          NavigationDestination(icon: Icon(Icons.directions_walk_outlined), selectedIcon: Icon(Icons.directions_walk_rounded), label: 'Walks'),
         ],
       ),
     );
@@ -284,7 +324,10 @@ class TodayScreen extends ConsumerWidget {
                 const SizedBox(height: 20),
                 for(final w in training)ListTile(leading:const Icon(Icons.fitness_center),title:Text(w.title),subtitle:Text('${(w.durationMs/60000).round()} min · ${w.source}'),onTap:()=>context.go('/health')),
                 const TodayRoutine(),
-                FilledButton.tonalIcon(onPressed: () => _logWeight(context, ref), icon: const Icon(Icons.add_rounded), label: const Text('Quick weigh-in')),
+                FilledButton.tonalIcon(onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _QuickWeighInDialog(onSave: ref.read(databaseProvider).logWeight),
+                ), icon: const Icon(Icons.add_rounded), label: const Text('Quick weigh-in')),
               ]),
             ),
           ],
@@ -399,27 +442,86 @@ class FeatureScreen extends StatelessWidget {
       );
 }
 
-Future<void> _logWeight(BuildContext context, WidgetRef ref) async {
-  final controller = TextEditingController();
-  final pounds = await showDialog<double>(context: context, builder: (context) => AlertDialog(
-    title: const Text('Quick weigh-in'),
-    content: TextField(controller: controller, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Weight', suffixText: 'lb')),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(context, double.tryParse(controller.text)), child: const Text('Save'))],
-  ));
-  controller.dispose();
-  if (pounds != null && pounds >= 44 && pounds <= 1543) await ref.read(databaseProvider).logWeight(pounds / 2.2046226218);
+class _QuickWeighInDialog extends StatefulWidget {
+  const _QuickWeighInDialog({required this.onSave});
+  final Future<void> Function(double kilograms) onSave;
+
+  @override
+  State<_QuickWeighInDialog> createState() => _QuickWeighInDialogState();
 }
 
-void _showSettings(BuildContext context, WidgetRef ref) {
+class _QuickWeighInDialogState extends State<_QuickWeighInDialog> {
+  String input = '';
+  String? error;
+  bool saving = false;
+
+  Future<void> save() async {
+    if (saving) return;
+    final pounds = double.tryParse(input.trim());
+    if (pounds == null || !pounds.isFinite || pounds < 44 || pounds > 1543) {
+      setState(() => error = 'Enter a weight between 44 and 1543 lb.');
+      return;
+    }
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      await widget.onSave(pounds / 2.2046226218);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          saving = false;
+          error = 'Couldn’t save your weight. Try again.';
+        });
+      }
+      return;
+    }
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !saving,
+    child: AlertDialog(
+      title: const Text('Quick weigh-in'),
+      content: TextField(
+        autofocus: true,
+        readOnly: saving,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: 'Weight', suffixText: 'lb', errorText: error),
+        onChanged: (value) => input = value,
+        onSubmitted: (_) => save(),
+      ),
+      actions: [
+        TextButton(onPressed: saving ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: saving ? null : save, child: const Text('Save')),
+      ],
+    ),
+  );
+}
+
+void _showSettings(BuildContext context, WidgetRef ref, {bool showConnections = false}) {
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     builder: (context) => SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Profile', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 16),
+          if (showConnections)
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: const Text('Connections & privacy'),
+              onTap: () {
+                Navigator.pop(context);
+                _router.push('/health/connections');
+              },
+            ),
           ListTile(leading: const Icon(Icons.notifications_outlined), title: const Text('Meal reminders'), subtitle: const Text('Scheduled locally after plan sync'), onTap: (){Navigator.pop(context);_router.go('/planner?settings=reminders&tap=${DateTime.now().microsecondsSinceEpoch}');}),
           ListTile(leading: const Icon(Icons.privacy_tip_outlined), title:const Text('Account & privacy'), onTap:(){Navigator.pop(context);_router.push('/account');}),
           ListTile(leading: const Icon(Icons.logout_rounded), title: const Text('Sign out'), onTap: () async {

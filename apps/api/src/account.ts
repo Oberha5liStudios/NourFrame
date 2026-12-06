@@ -36,7 +36,7 @@ export function registerAccount(
       });
       return reply
         .type('application/x-ndjson')
-        .header('Content-Disposition', 'attachment; filename="NourFrame-server.ndjson"')
+        .header('Content-Disposition', 'attachment; filename="Tamble-server.ndjson"')
         .send(Readable.from(data));
     },
   );
@@ -47,17 +47,17 @@ export function registerAccount(
   });
   const email = env.PRIVACY_CONTACT_EMAIL;
   const contact = email
-    ? '<p>Contact the NourFrame operator at <a href="mailto:' +
+    ? '<p>Contact the Tamble operator at <a href="mailto:' +
       encodeURIComponent(email) +
-      '?subject=NourFrame%20account%20request">' +
+      '?subject=Tamble%20account%20request">' +
       email.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') +
       '</a>. Include your account email. Never send a password or health records.</p>'
-    : '<p>Contact the administrator who supplied your NourFrame sign-in.</p>';
+    : '<p>Contact the administrator who supplied your Tamble sign-in.</p>';
   function page(title: string, body: string) {
     return (
       '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>' +
       title +
-      ' | NourFrame</title><main><h1>' +
+      ' | Tamble</title><main><h1>' +
       title +
       '</h1>' +
       body +
@@ -70,8 +70,8 @@ export function registerAccount(
       .type('text/html')
       .send(
         page(
-          'Delete your NourFrame account',
-          '<p>Open your profile in NourFrame, choose Account &amp; privacy, and select Delete account. You can also request deletion by contacting the operator below, including if you no longer have the app. The operator will verify your identity.</p><p>Deletion removes active nutrition, routines, routes, health records, files and integration credentials from this service. Encrypted backup copies expire under the operator’s retention policy. Other offline devices clear their account copy on reconnect. A pseudonymous closure marker prevents stale clients from recreating the account.</p>',
+          'Delete your Tamble account',
+          '<p>Open your profile in Tamble, choose Account &amp; privacy, and select Delete account. You can also request deletion by contacting the operator below, including if you no longer have the app. The operator will verify your identity.</p><p>Deletion removes active nutrition, routines, routes, health records, files and integration credentials from this service. Encrypted backup copies expire under the operator’s retention policy. Other offline devices clear their account copy on reconnect. A pseudonymous closure marker prevents stale clients from recreating the account.</p>',
         ),
       ),
   );
@@ -80,8 +80,8 @@ export function registerAccount(
       .type('text/html')
       .send(
         page(
-          'NourFrame privacy',
-          '<p>NourFrame stores your food diary, plans, activity and progress on your device and syncs account records to your operator’s server. Device health imports and exact GPS routes have separate backup controls. Optional map requests disclose the displayed area to your map provider. Optional food lookups send search terms or barcodes to the selected provider. Hevy uses the connection you authorize. If push is enabled, Apple or Google processes the delivery token.</p><p>In Account &amp; privacy you can export records, control assistant access, or <a href="/account-deletion">request deletion</a>. You can disconnect integrations in Health and revoke device permissions in system settings.</p><p>Audit events expire after ' +
+          'Tamble privacy',
+          '<p>Tamble stores your food diary, plans, activity and progress on your device and syncs account records to your operator’s server. Device health imports and exact GPS routes have separate backup controls. Optional map requests disclose the displayed area to your map provider. Optional food lookups send search terms or barcodes to the selected provider. Hevy uses the connection you authorize. If push is enabled, Apple or Google processes the delivery token.</p><p>In Account &amp; privacy you can export records, control assistant access, or <a href="/account-deletion">request deletion</a>. You can disconnect integrations in Health and revoke device permissions in system settings.</p><p>Audit events expire after ' +
             env.AUDIT_RETENTION_DAYS +
             ' days. The default local encrypted backup retention is 30 days. Ask your operator about offsite retention and the identity provider. The app includes no advertising SDK.</p>',
         ),

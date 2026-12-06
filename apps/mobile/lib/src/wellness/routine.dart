@@ -167,16 +167,17 @@ class TodayRoutine extends ConsumerWidget {
   }
 }
 
-class RoutinePage extends ConsumerStatefulWidget {
-  const RoutinePage({super.key});
-  @override
-  ConsumerState<RoutinePage> createState() => _RoutineState();
-}
+class DailyRoutineSection extends ConsumerWidget {
+  const DailyRoutineSection({
+    super.key,
+    required this.day,
+    required this.onDayChanged,
+  });
+  final DateTime day;
+  final ValueChanged<DateTime> onDayChanged;
 
-class _RoutineState extends ConsumerState<RoutinePage> {
-  DateTime day = DateTime.now();
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final history = ref.watch(wellnessHistoryProvider),
         rows = ref.watch(wellnessRowsProvider).value ?? [],
         db = ref.read(databaseProvider),
@@ -201,249 +202,244 @@ class _RoutineState extends ConsumerState<RoutinePage> {
     final taken = opportunities
         .where((d) => d.log?.data['status'] == 'taken')
         .length;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Daily routine'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        heading('Daily routine'),
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Previous routine day',
+              onPressed: () =>
+                  onDayChanged(DateTime(day.year, day.month, day.day - 1)),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Expanded(
+              child: Center(child: Text(DateFormat.yMMMEd().format(day))),
+            ),
+            IconButton(
+              tooltip: 'Next routine day',
+              onPressed: key == today
+                  ? null
+                  : () => onDayChanged(
+                      DateTime(day.year, day.month, day.day + 1),
+                    ),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+        Panel([
           Row(
             children: [
-              IconButton(
-                tooltip: 'Previous day',
-                onPressed: () => setState(
-                  () => day = DateTime(day.year, day.month, day.day - 1),
-                ),
-                icon: const Icon(Icons.chevron_left),
-              ),
-              Expanded(
-                child: Center(child: Text(DateFormat.yMMMEd().format(day))),
-              ),
-              IconButton(
-                tooltip: 'Next day',
-                onPressed: key == today
-                    ? null
-                    : () => setState(
-                        () => day = DateTime(day.year, day.month, day.day + 1),
-                      ),
-                icon: const Icon(Icons.chevron_right),
+              const Icon(Icons.water_drop_outlined, color: Color(0xff326e95)),
+              const SizedBox(width: 8),
+              Expanded(child: heading('Water')),
+              TextButton(
+                onPressed: () => editGoals(context, ref),
+                child: Text(target == null ? 'Set goal' : 'Edit goal'),
               ),
             ],
           ),
-          Panel([
-            Row(
-              children: [
-                const Icon(Icons.water_drop_outlined, color: Color(0xff326e95)),
-                const SizedBox(width: 8),
-                Expanded(child: heading('Water')),
-                TextButton(
-                  onPressed: () => editGoals(context, ref),
-                  child: Text(target == null ? 'Set goal' : 'Edit goal'),
+          Text(
+            '$total mL',
+            style: Theme.of(context).textTheme.headlineMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          if (target != null) ...[
+            Text('of $target mL daily target'),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: (total / target).clamp(0, 1)),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final ml in [250, 500])
+                OutlinedButton(
+                  onPressed: () =>
+                      perform(context, () => addWater(ref, day, ml)),
+                  child: Text('+$ml mL'),
                 ),
-              ],
-            ),
-            Text(
-              '$total mL',
-              style: Theme.of(context).textTheme.headlineMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            if (target != null) ...[
-              Text('of $target mL daily target'),
-              const SizedBox(height: 8),
-              LinearProgressIndicator(value: (total / target).clamp(0, 1)),
+              TextButton(
+                onPressed: () async {
+                  final amount = await numericDialog(
+                    context,
+                    'Log water',
+                    'Milliliters',
+                    null,
+                    1,
+                    10000,
+                  );
+                  if (amount != null && context.mounted) {
+                    await perform(context, () => addWater(ref, day, amount));
+                  }
+                },
+                child: const Text('Custom'),
+              ),
             ],
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
+          ),
+          if (water.isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text('Water entries (${water.length})'),
               children: [
-                for (final ml in [250, 500])
-                  OutlinedButton(
-                    onPressed: () =>
-                        perform(context, () => addWater(ref, day, ml)),
-                    child: Text('+$ml mL'),
+                for (final w in water)
+                  ListTile(
+                    title: Text('${w.data['ml']} mL'),
+                    subtitle: Text(
+                      DateFormat.jm().format(
+                        DateTime.parse(w.data['at']).toLocal(),
+                      ),
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Remove water entry',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () async {
+                        if (await ask(
+                              context,
+                              'Remove water entry?',
+                              'Remove ${w.data['ml']} mL from this day.',
+                              'Remove',
+                            ) &&
+                            context.mounted) {
+                          await perform(
+                            context,
+                            () => db.saveWellness(
+                              'water',
+                              w.id,
+                              key,
+                              null,
+                              expected: w.revision,
+                            ),
+                          );
+                        }
+                      },
+                    ),
                   ),
-                TextButton(
-                  onPressed: () async {
-                    final amount = await numericDialog(
-                      context,
-                      'Log water',
-                      'Milliliters',
-                      null,
-                      1,
-                      10000,
-                    );
-                    if (amount != null && context.mounted) {
-                      await perform(context, () => addWater(ref, day, amount));
-                    }
-                  },
-                  child: const Text('Custom'),
-                ),
               ],
             ),
-            if (water.isNotEmpty)
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: Text('Water entries (${water.length})'),
-                children: [
-                  for (final w in water)
-                    ListTile(
-                      title: Text('${w.data['ml']} mL'),
-                      subtitle: Text(
-                        DateFormat.jm().format(
-                          DateTime.parse(w.data['at']).toLocal(),
-                        ),
-                      ),
-                      trailing: IconButton(
-                        tooltip: 'Remove water entry',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () async {
-                          if (await ask(
-                                context,
-                                'Remove water entry?',
-                                'Remove ${w.data['ml']} mL from this day.',
-                                'Remove',
-                              ) &&
-                              context.mounted) {
-                            await perform(
-                              context,
-                              () => db.saveWellness(
-                                'water',
-                                w.id,
-                                key,
-                                null,
-                                expected: w.revision,
-                              ),
-                            );
-                          }
-                        },
+        ]),
+        Panel([
+          Row(
+            children: [
+              Expanded(child: heading('Supplements')),
+              IconButton(
+                tooltip: 'Add supplement',
+                icon: const Icon(Icons.add),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ScheduleForm()),
+                ),
+              ),
+            ],
+          ),
+          if (doses.isEmpty)
+            const Text('No supplements scheduled for this day.'),
+          for (final d in doses)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(d.schedule.data['name']),
+              subtitle: Text(
+                '${compact(d.schedule.data['dose'])} ${d.schedule.data['unit']} · ${clockTime(d.minute)}',
+              ),
+              trailing: PopupMenuButton<String>(
+                tooltip:
+                    'Update ${d.schedule.data['name']} at ${clockTime(d.minute)}',
+                onSelected: (s) => perform(
+                  context,
+                  () => logDose(ref, d, key, s == 'clear' ? null : s),
+                ),
+                itemBuilder: (_) => [
+                  for (final s in ['taken', 'skipped', 'clear'])
+                    PopupMenuItem(
+                      value: s,
+                      child: Text(
+                        {
+                          'taken': 'Taken',
+                          'skipped': 'Skipped',
+                          'clear': 'Clear status',
+                        }[s]!,
                       ),
                     ),
                 ],
+                child: Chip(
+                  label: Text(
+                    {
+                          'taken': 'Taken',
+                          'skipped': 'Skipped',
+                        }[d.log?.data['status']] ??
+                        'Log dose',
+                  ),
+                ),
               ),
-          ]),
+            ),
+          if (opportunities.isNotEmpty)
+            Text(
+              '$taken of ${opportunities.length} due doses taken in 7 days',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (history.kind('schedule').any((r) => r.data['through'] == null))
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Manage schedules'),
+              children: [
+                for (final s
+                    in history
+                        .kind('schedule')
+                        .where((r) => r.data['through'] == null))
+                  ListTile(
+                    title: Text(s.data['name']),
+                    subtitle: Text(
+                      (s.data['times'] as List)
+                          .cast<int>()
+                          .map(clockTime)
+                          .join(' · '),
+                    ),
+                    trailing: TextButton(
+                      onPressed: () async {
+                        if (await ask(
+                              context,
+                              'End this schedule?',
+                              'Reminders stop now. The checklist keeps today and earlier dates.',
+                              'End schedule',
+                            ) &&
+                            context.mounted) {
+                          await perform(
+                            context,
+                            () => db.saveWellness('schedule', s.id, s.day, {
+                              ...s.data,
+                              'through': today,
+                              'reminders': false,
+                            }, expected: s.revision),
+                          );
+                        }
+                      },
+                      child: const Text('End'),
+                    ),
+                  ),
+              ],
+            ),
+        ]),
+        for (final r in rows.where((r) => r.conflict != null))
           Panel([
-            Row(
+            heading('Sync conflict'),
+            Text('Another device changed this ${r.kind} entry for ${r.day}.'),
+            Wrap(
               children: [
-                Expanded(child: heading('Supplements')),
-                IconButton(
-                  tooltip: 'Add supplement',
-                  icon: const Icon(Icons.add),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ScheduleForm()),
-                  ),
+                TextButton(
+                  onPressed: () =>
+                      perform(context, () => db.resolveWellness(r, false)),
+                  child: const Text('Use server version'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      perform(context, () => db.resolveWellness(r, true)),
+                  child: const Text('Keep mine'),
                 ),
               ],
             ),
-            if (doses.isEmpty)
-              const Text('No supplements scheduled for this day.'),
-            for (final d in doses)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(d.schedule.data['name']),
-                subtitle: Text(
-                  '${compact(d.schedule.data['dose'])} ${d.schedule.data['unit']} · ${clockTime(d.minute)}',
-                ),
-                trailing: PopupMenuButton<String>(
-                  tooltip:
-                      'Update ${d.schedule.data['name']} at ${clockTime(d.minute)}',
-                  onSelected: (s) => perform(
-                    context,
-                    () => logDose(ref, d, key, s == 'clear' ? null : s),
-                  ),
-                  itemBuilder: (_) => [
-                    for (final s in ['taken', 'skipped', 'clear'])
-                      PopupMenuItem(
-                        value: s,
-                        child: Text(
-                          {
-                            'taken': 'Taken',
-                            'skipped': 'Skipped',
-                            'clear': 'Clear status',
-                          }[s]!,
-                        ),
-                      ),
-                  ],
-                  child: Chip(
-                    label: Text(
-                      {
-                            'taken': 'Taken',
-                            'skipped': 'Skipped',
-                          }[d.log?.data['status']] ??
-                          'Log dose',
-                    ),
-                  ),
-                ),
-              ),
-            if (opportunities.isNotEmpty)
-              Text(
-                '$taken of ${opportunities.length} due doses taken in 7 days',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            if (history.kind('schedule').any((r) => r.data['through'] == null))
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: const Text('Manage schedules'),
-                children: [
-                  for (final s
-                      in history
-                          .kind('schedule')
-                          .where((r) => r.data['through'] == null))
-                    ListTile(
-                      title: Text(s.data['name']),
-                      subtitle: Text(
-                        (s.data['times'] as List)
-                            .cast<int>()
-                            .map(clockTime)
-                            .join(' · '),
-                      ),
-                      trailing: TextButton(
-                        onPressed: () async {
-                          if (await ask(
-                                context,
-                                'End this schedule?',
-                                'Reminders stop now. The checklist keeps today and earlier dates.',
-                                'End schedule',
-                              ) &&
-                              context.mounted) {
-                            await perform(
-                              context,
-                              () => db.saveWellness('schedule', s.id, s.day, {
-                                ...s.data,
-                                'through': today,
-                                'reminders': false,
-                              }, expected: s.revision),
-                            );
-                          }
-                        },
-                        child: const Text('End'),
-                      ),
-                    ),
-                ],
-              ),
           ]),
-          for (final r in rows.where((r) => r.conflict != null))
-            Panel([
-              heading('Sync conflict'),
-              Text('Another device changed this ${r.kind} entry for ${r.day}.'),
-              Wrap(
-                children: [
-                  TextButton(
-                    onPressed: () =>
-                        perform(context, () => db.resolveWellness(r, false)),
-                    child: const Text('Use server version'),
-                  ),
-                  TextButton(
-                    onPressed: () =>
-                        perform(context, () => db.resolveWellness(r, true)),
-                    child: const Text('Keep mine'),
-                  ),
-                ],
-              ),
-            ]),
-        ],
-      ),
+      ],
     );
   }
 }

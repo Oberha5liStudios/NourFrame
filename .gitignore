@@ -23,3 +23,10 @@ android/.gradle/
 key.properties
 nourframe-recovery.key
 *.tar.age
+
+# Private operator kit. Public build and test helpers are maintained in Git.
+/scripts/*
+!/scripts/build-android-store.sh
+!/scripts/verify.sh
+/infrastructure/backups/backup-loop.sh
+/infrastructure/object-storage/configure-access.py

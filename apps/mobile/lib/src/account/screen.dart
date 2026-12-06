@@ -38,7 +38,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
       if (mounted) {
         setState(
           () => message =
-              'Connect to your NourFrame server to manage account settings.',
+              'Connect to your Tamble server to manage account settings.',
         );
       }
     }
@@ -80,7 +80,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
       final folder = await Directory('${dir.path}/nourframe-${db.filename}')
           .create(recursive: true);
       final file = File(
-        '${folder.path}/NourFrame-${server ? 'server' : 'device'}.ndjson',
+        '${folder.path}/Tamble-${server ? 'server' : 'device'}.ndjson',
       );
       try {
         if (server) {
@@ -190,7 +190,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Allow connected assistants'),
               subtitle: const Text(
-                'To plan meals in ChatGPT, enable this setting, then choose NourFrame and Connect in ChatGPT.',
+                'To plan meals in ChatGPT, enable this setting, then choose Tamble and Connect in ChatGPT.',
               ),
               value: status!['assistantAccess'] == true,
               onChanged: busy
@@ -212,7 +212,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Biometric unlock'),
               subtitle: const Text(
-                'Use your fingerprint or enrolled biometric when you return to NourFrame.',
+                'Use your fingerprint or enrolled biometric when you return to Tamble.',
               ),
               value: lock.enabled,
               onChanged: busy

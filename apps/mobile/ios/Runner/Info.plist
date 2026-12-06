@@ -12,9 +12,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>NourFrame</string>
+	<string>Tamble</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Show the activity, recovery and body measurements you select in your personal NourFrame health history.</string>
+	<string>Show the activity, recovery and body measurements you select in your personal Tamble health history.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan a food barcode to look up its nutrition label.</string>
 	<key>CFBundleURLTypes</key>
@@ -35,7 +35,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>NourFrame</string>
+	<string>Tamble</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

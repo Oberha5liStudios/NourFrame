@@ -14,10 +14,10 @@ export async function serveMcpPost(server: McpServer, request: FastifyRequest, r
 export function registerPublicPing(app: FastifyInstance) {
   app.all('/mcp/ping', async (request, reply) => {
     if (request.method !== 'POST') return reply.code(405).header('Allow', 'POST').send();
-    const server = new McpServer({ name: 'nourframe-ping', title: 'NourFrame Ping', version: '1.0.0' });
+    const server = new McpServer({ name: 'nourframe-ping', title: 'Tamble Ping', version: '1.0.0' });
     server.registerTool('ping', {
-      title: 'Ping NourFrame',
-      description: 'Check connectivity to the NourFrame server. Returns pong.',
+      title: 'Ping Tamble',
+      description: 'Check connectivity to the Tamble server. Returns pong.',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { securitySchemes: [{ type: 'noauth' }] },

@@ -175,7 +175,7 @@ export class FoodProviders {
       try {
         const response = await this.request(url, {
           signal: AbortSignal.timeout(6500),
-          headers: { 'User-Agent': 'NourFrame/0.2 (personal nutrition app)' },
+          headers: { 'User-Agent': 'Tamble/0.2 (personal nutrition app)' },
         });
         if (response.status === 429) {
           const seconds = Number(response.headers.get('Retry-After')) || windowMs / 1000;

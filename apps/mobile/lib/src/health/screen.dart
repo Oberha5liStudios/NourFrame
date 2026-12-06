@@ -1,6 +1,6 @@
 import 'package:go_router/go_router.dart';
 import '../wellness/sync.dart';
-import '../wellness/walk.dart';
+import '../wellness/routine.dart' show DailyRoutineSection;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -20,16 +20,29 @@ import 'data.dart';
 part 'connections.dart';
 
 class HealthScreen extends ConsumerStatefulWidget {
-  const HealthScreen({super.key, required this.onProfile});
+  const HealthScreen({super.key, required this.onProfile, this.openRoutine = false});
+  final bool openRoutine;
   final void Function(WidgetRef) onProfile;
   @override
   ConsumerState<HealthScreen> createState() => _HealthScreenState();
 }
 
 class _HealthScreenState extends ConsumerState<HealthScreen> {
+  final routineAnchor = GlobalKey();
   DateTime day = DateTime.now();
   String chart = 'steps';
   bool loading = false;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.openRoutine) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final section = routineAnchor.currentContext;
+        if (section != null) Scrollable.ensureVisible(section);
+      });
+    }
+  }
+
   void connections({bool training = false}) => Navigator.of(context).push(
     MaterialPageRoute(builder: (_) => ConnectionsPage(training: training)),
   );
@@ -71,252 +84,242 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: refresh,
-        child: ListView(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 5, 16, 24),
-          children: [
-            Row(
-              children: [
-                const Expanded(child: BrandMark()),
-                IconButton(
-                  tooltip: 'Manage connections',
-                  onPressed: connections,
-                  icon: const Icon(Icons.link_rounded),
-                ),
-                IconButton(
-                  tooltip: 'Account',
-                  onPressed: () => widget.onProfile(ref),
-                  icon: const CircleAvatar(
-                    radius: 15,
-                    backgroundColor: Color(0xffe4f3e9),
-                    child: Icon(Icons.person_outline, color: leaf, size: 20),
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Health',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(child: BrandMark()),
+                  IconButton(
+                    tooltip: 'Account',
+                    onPressed: () => widget.onProfile(ref),
+                    icon: const CircleAvatar(
+                      radius: 15,
+                      backgroundColor: Color(0xffe4f3e9),
+                      child: Icon(Icons.person_outline, color: leaf, size: 20),
                     ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Previous day',
-                  onPressed:
-                      day.isAfter(
-                        DateTime(today.year, today.month, today.day - 27),
-                      )
-                      ? () => setState(
-                          () =>
-                              day = DateTime(day.year, day.month, day.day - 1),
+                ],
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Health',
+                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -1,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Previous day',
+                    onPressed:
+                        day.isAfter(
+                          DateTime(today.year, today.month, today.day - 27),
                         )
-                      : null,
-                  icon: const Icon(Icons.chevron_left),
+                        ? () => setState(
+                            () =>
+                                day = DateTime(day.year, day.month, day.day - 1),
+                          )
+                        : null,
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Text(DateFormat.MMMd().format(day)),
+                  IconButton(
+                    tooltip: 'Next day',
+                    onPressed: key != dateKey(today)
+                        ? () => setState(
+                            () =>
+                                day = DateTime(day.year, day.month, day.day + 1),
+                          )
+                        : null,
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => context.go('/health/trends'),
+                    child: const Text('Activity trends'),
+                  ),
                 ),
-                Text(DateFormat.MMMd().format(day)),
-                IconButton(
-                  tooltip: 'Next day',
-                  onPressed: key != dateKey(today)
-                      ? () => setState(
-                          () =>
-                              day = DateTime(day.year, day.month, day.day + 1),
-                        )
-                      : null,
-                  icon: const Icon(Icons.chevron_right),
+              ),
+              if (selected.isEmpty)
+                _Section(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.favorite_border_rounded, color: leaf),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text('Connect $name', style: _heading)),
+                        ],
+                      ),
+                      const SizedBox(height: 7),
+                      const Text(
+                        'Choose what to import from your phone, watch or smart scale.',
+                      ),
+                      const SizedBox(height: 9),
+                      FilledButton(
+                        onPressed: connections,
+                        child: const Text('Choose health data'),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
-            Padding(padding:const EdgeInsets.only(bottom:8),child:Wrap(spacing:8,runSpacing:3,children:[
-              ListenableBuilder(listenable:ref.watch(recorderProvider),builder:(ctx,_)=>FilledButton.tonalIcon(onPressed:()=>ctx.go('/health/walks'),icon:const Icon(Icons.directions_walk),label:Text(ref.read(recorderProvider).hasWalk?'Current walk':'Walks'))),
-              OutlinedButton(onPressed:()=>context.go('/health/routine'),child:const Text('Daily routine')),
-              TextButton(onPressed:()=>context.go('/health/trends'),child:const Text('Activity trends')),
-            ])),
-            if (selected.isEmpty)
+              Row(
+                children: [
+                  Expanded(
+                    child: _Metric(
+                      'Steps',
+                      Icons.directions_walk_rounded,
+                      leaf,
+                      metricValue('steps', values['steps']),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _Metric(
+                      'Active energy',
+                      Icons.local_fire_department_outlined,
+                      const Color(0xffb96a2d),
+                      metricValue('activeEnergy', values['activeEnergy']),
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _Metric(
+                      'Sleep',
+                      Icons.bedtime_outlined,
+                      const Color(0xff7766ae),
+                      metricValue('sleep', values['sleep']),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _Metric(
+                      'Resting heart rate',
+                      Icons.favorite_border,
+                      const Color(0xffb45c65),
+                      metricValue('restingHeartRate', values['restingHeartRate']),
+                    ),
+                  ),
+                ],
+              ),
               _Section(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.favorite_border_rounded, color: leaf),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text('Connect $name', style: _heading)),
+                        const Expanded(
+                          child: Text('Activity & recovery', style: _heading),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: 'Chart metric',
+                          onSelected: (s) => setState(() => chart = s),
+                          itemBuilder: (_) => [
+                            for (final s in [
+                              'steps',
+                              'distance',
+                              'activeEnergy',
+                              'sleep',
+                              'restingHeartRate',
+                              'heartRate',
+                            ])
+                              PopupMenuItem(
+                                value: s,
+                                child: Text(metricNames[s]!),
+                              ),
+                          ],
+                          child: Row(
+                            children: [
+                              Text(
+                                metricNames[chart]!,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: leaf,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const Icon(
+                                Icons.expand_more,
+                                size: 17,
+                                color: leaf,
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 7),
-                    const Text(
-                      'Choose what to import from your phone, watch or smart scale.',
-                    ),
-                    const SizedBox(height: 9),
-                    FilledButton(
-                      onPressed: connections,
-                      child: const Text('Choose health data'),
+                    const SizedBox(height: 8),
+                    _HistoryBars(day: day, metric: chart, data: days),
+                    const Divider(),
+                    Wrap(
+                      spacing: 18,
+                      runSpacing: 6,
+                      children: [
+                        Text(
+                          'Distance  ${metricValue('distance', values['distance'])}',
+                        ),
+                        Text(
+                          'Heart rate  ${metricValue('heartRate', values['heartRate'])}',
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-            Row(
-              children: [
-                Expanded(
-                  child: _Metric(
-                    'Steps',
-                    Icons.directions_walk_rounded,
-                    leaf,
-                    metricValue('steps', values['steps']),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _Metric(
-                    'Active energy',
-                    Icons.local_fire_department_outlined,
-                    const Color(0xffb96a2d),
-                    metricValue('activeEnergy', values['activeEnergy']),
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: _Metric(
-                    'Sleep',
-                    Icons.bedtime_outlined,
-                    const Color(0xff7766ae),
-                    metricValue('sleep', values['sleep']),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _Metric(
-                    'Resting heart rate',
-                    Icons.favorite_border,
-                    const Color(0xffb45c65),
-                    metricValue('restingHeartRate', values['restingHeartRate']),
-                  ),
-                ),
-              ],
-            ),
-            _Section(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text('Activity & recovery', style: _heading),
-                      ),
-                      PopupMenuButton<String>(
-                        tooltip: 'Chart metric',
-                        onSelected: (s) => setState(() => chart = s),
-                        itemBuilder: (_) => [
-                          for (final s in [
-                            'steps',
-                            'distance',
-                            'activeEnergy',
-                            'sleep',
-                            'restingHeartRate',
-                            'heartRate',
-                          ])
-                            PopupMenuItem(
-                              value: s,
-                              child: Text(metricNames[s]!),
-                            ),
-                        ],
-                        child: Row(
-                          children: [
-                            Text(
-                              metricNames[chart]!,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: leaf,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const Icon(
-                              Icons.expand_more,
-                              size: 17,
-                              color: leaf,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  _HistoryBars(day: day, metric: chart, data: days),
-                  const Divider(),
-                  Wrap(
-                    spacing: 18,
-                    runSpacing: 6,
-                    children: [
-                      Text(
-                        'Distance  ${metricValue('distance', values['distance'])}',
-                      ),
-                      Text(
-                        'Heart rate  ${metricValue('heartRate', values['heartRate'])}',
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            _Section(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(child: Text('Training', style: _heading)),
-                      TextButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const _TrainingPage(),
-                          ),
-                        ),
-                        child: const Text('History'),
-                      ),
-                    ],
-                  ),
-                  if (training.isEmpty)
-                    Text(
-                      'No workouts recorded for ${DateFormat.MMMd().format(day)}.',
-                    )
-                  else
-                    for (final w in training) _workout(w),
-                  if (hevy['connected'] != true)
-                    TextButton.icon(
-                      onPressed: () => connections(training: true),
-                      icon: const Icon(Icons.link, size: 17),
-                      label: const Text('Connect Hevy'),
-                    ),
-                ],
-              ),
-            ),
-            if (selected.contains('weight') || selected.contains('bodyFat'))
               _Section(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Body measurements', style: _heading),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Weight  ${metricValue('weight', values['weight'])}    Body fat  ${metricValue('bodyFat', values['bodyFat'])}',
+                    Row(
+                      children: [
+                        const Expanded(child: Text('Training', style: _heading)),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const _TrainingPage(),
+                            ),
+                          ),
+                          child: const Text('History'),
+                        ),
+                      ],
                     ),
+                    if (training.isEmpty)
+                      Text(
+                        'No workouts recorded for ${DateFormat.MMMd().format(day)}.',
+                      )
+                    else
+                      for (final w in training) _workout(w),
+                    if (hevy['connected'] != true)
+                      TextButton.icon(
+                        onPressed: () => connections(training: true),
+                        icon: const Icon(Icons.link, size: 17),
+                        label: const Text('Connect Hevy'),
+                      ),
                   ],
                 ),
               ),
-            OutlinedButton.icon(
-              onPressed: connections,
-              icon: const Icon(Icons.tune),
-              label: const Text('Connections & privacy'),
-            ),
-            if (loading) LinearProgressIndicator(color: color.primary),
-          ],
+              if (loading) LinearProgressIndicator(color: color.primary),
+              DailyRoutineSection(
+                key: routineAnchor,
+                day: day,
+                onDayChanged: (value) => setState(() => day = value),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -1,8 +1,8 @@
 {
   "realm": "healthos",
   "loginTheme": "nourframe",
-  "displayName": "NourFrame",
-  "displayNameHtml": "NourFrame",
+  "displayName": "Tamble",
+  "displayNameHtml": "Tamble",
   "enabled": true,
   "registrationAllowed": false,
   "resetPasswordAllowed": true,
@@ -378,13 +378,13 @@
   "clients": [
     {
       "clientId": "healthos-api",
-      "name": "NourFrame resource server",
+      "name": "Tamble resource server",
       "enabled": true,
       "bearerOnly": true
     },
     {
       "clientId": "healthos-mobile",
-      "name": "NourFrame mobile",
+      "name": "Tamble mobile",
       "enabled": true,
       "publicClient": true,
       "standardFlowEnabled": true,
@@ -416,7 +416,7 @@
     },
     {
       "clientId": "healthos-mcp-client",
-      "name": "NourFrame assistant",
+      "name": "Tamble assistant",
       "consentRequired": true,
       "enabled": true,
       "publicClient": true,

@@ -68,10 +68,10 @@ const descriptions: Partial<Record<PlannerAction | ProgressAction, string>> = {
   remove_planned_meal: 'Remove a scheduled meal using its meal ID and meal revision.',
   update_grocery_list: 'Save the full desired items array using the revision from get_grocery_list. Preserve the IDs of retained items. Omitted items are removed.',
   propose_nutrition_target_update: 'Propose one or more daily calorie, protein, carbohydrate, fat or fiber targets for mobile approval. Include the reason and targetRevision returned by get_nutrition_targets. Use 0 for initial setup. Omitted targets are preserved.',
-  save_coaching_review: 'Save weekly observations and coaching recommendations for the user to review in NourFrame.',
+  save_coaching_review: 'Save weekly observations and coaching recommendations for the user to review in Tamble.',
 };
 function createMcpServer() {
-  const server = new McpServer({ name: 'healthos', title: 'NourFrame', version: '0.3.0' });
+  const server = new McpServer({ name: 'healthos', title: 'Tamble', version: '0.3.0' });
 
   const register = scopedTools(server, () => context.getStore(), resourceMetadataUrl, trialClient ? trialTools : permanentPlanner ? domainTools : undefined);
 
@@ -80,7 +80,7 @@ function createMcpServer() {
     {
       title: 'Create weekly meal plan',
       description:
-        'Creates the meals in the connected NourFrame account. Set publish to true when the user asks to schedule or publish the plan in their Planner. For a draft, leave publish false. Reuse the idempotency key when retrying. Logging food as eaten requires a separate user action.',
+        'Creates the meals in the connected Tamble account. Set publish to true when the user asks to schedule or publish the plan in their Planner. For a draft, leave publish false. Reuse the idempotency key when retrying. Logging food as eaten requires a separate user action.',
       inputSchema: createMealPlanSchema,
       annotations: { destructiveHint: false, idempotentHint: true, readOnlyHint: false },
     },
@@ -368,7 +368,7 @@ const resourceMetadataUrl = new URL('/.well-known/oauth-protected-resource/mcp',
 const resourceScopes = trialClient ? trialScopes : ['plans:read', 'plans:write', 'health:read', 'health:write'];
 const plannerChallenge = `Bearer resource_metadata="${resourceMetadataUrl}", scope="${resourceScopes.join(' ')}"`;
 const resourceMetadata = async () => ({
-  resource_name: 'NourFrame',
+  resource_name: 'Tamble',
   resource: environment.MCP_RESOURCE_URL,
   authorization_servers: [discovery ? new URL(environment.MCP_RESOURCE_URL).origin : environment.KEYCLOAK_ISSUER],
   scopes_supported: resourceScopes,
@@ -382,7 +382,7 @@ app.all('/mcp', {
   onRequest: async (request, reply) => {
     if (!environment.AUTH_DEV_BYPASS && !request.headers.authorization) {
       return reply.code(401).header('WWW-Authenticate', plannerChallenge)
-        .header('Cache-Control', 'no-store').send({ message: 'Sign in to NourFrame' });
+        .header('Cache-Control', 'no-store').send({ message: 'Sign in to Tamble' });
     }
   },
 }, async (request, reply) => {

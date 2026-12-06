@@ -59,7 +59,7 @@ class BrandMark extends StatelessWidget {
       ),
       const SizedBox(width: 5),
       const Text(
-        'NourFrame',
+        'Tamble',
         style: TextStyle(
           fontWeight: FontWeight.w800,
           fontSize: 19,

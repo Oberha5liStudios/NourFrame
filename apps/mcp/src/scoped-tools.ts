@@ -17,7 +17,7 @@ export function scopedTools(server: McpServer, currentUser: () => UserContext | 
       const ctx = currentUser();
       if (!ctx) throw new AuthenticationError('Missing MCP authorization', 'invalid_token');
       if (!ctx.scopes.has(scope)) {
-        const description = 'Additional NourFrame permission required';
+        const description = 'Additional Tamble permission required';
         return {
           isError: true, content: [{ type: 'text', text: description }],
           _meta: { 'mcp/www_authenticate': [

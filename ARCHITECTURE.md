@@ -1,8 +1,8 @@
-# NourFrame architecture
+# Tamble architecture
 
 ## System shape
 
-NourFrame starts as a modular monolith with four deployable processes: Flutter mobile, Fastify REST API, MCP resource server, and BullMQ worker. Domain/application packages are shared so REST and MCP cannot drift in validation or authorization behavior.
+Tamble starts as a modular monolith with four deployable processes: Flutter mobile, Fastify REST API, MCP resource server, and BullMQ worker. Domain/application packages are shared so REST and MCP cannot drift in validation or authorization behavior.
 
 ```text
 Flutter + external MCP clients
@@ -40,7 +40,7 @@ Flutter + external MCP clients
 
 ## External health integrations
 
-NourFrame reads Health Connect and HealthKit through platform channels. Each signed-in account has its own device database. The default is local storage. A device can replace a single account-owned server summary after explicit consent. External assistants have no access to that summary. Hevy uses separate encrypted backend credentials and independent workout-sharing consent. The API process schedules read-only imports. PostgreSQL coordinates their leases, cursors and cancellation. [Phase 5 implementation and data rules](docs/phase-5-report.md)
+Tamble reads Health Connect and HealthKit through platform channels. Each signed-in account has its own device database. The default is local storage. A device can replace a single account-owned server summary after explicit consent. External assistants have no access to that summary. Hevy uses separate encrypted backend credentials and independent workout-sharing consent. The API process schedules read-only imports. PostgreSQL coordinates their leases, cursors and cancellation. [Phase 5 implementation and data rules](docs/phase-5-report.md)
 
 ## Security model
 

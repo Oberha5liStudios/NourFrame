@@ -45,7 +45,7 @@ class AuthService {
       requireBiometricsPerOperation: true,
       resetOnError: false,
       biometricType: AndroidBiometricType.strongBiometricOnly,
-      biometricPromptTitle: 'Fingerprint sign-in for NourFrame',
+      biometricPromptTitle: 'Fingerprint sign-in for Tamble',
       biometricPromptSubtitle:
           'Confirm to use your saved sign-in on this phone.',
       biometricPromptNegativeButton: 'Cancel',

@@ -95,8 +95,8 @@ class _DeviceLockGateState extends State<DeviceLockGate>
   }
 
   Future<bool> authenticate() => auth.authenticate(
-    localizedReason:
-        'Unlock NourFrame with your fingerprint or enrolled biometric.',
+    // local_auth_android requires a nonempty reason. Leave the description visually blank.
+    localizedReason: ' ',
     biometricOnly: true,
     persistAcrossBackgrounding: false,
   );
@@ -177,7 +177,7 @@ class _DeviceLockGateState extends State<DeviceLockGate>
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'NourFrame is locked',
+                    'Tamble is locked',
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   if (error != null)

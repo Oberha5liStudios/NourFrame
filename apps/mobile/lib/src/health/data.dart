@@ -188,7 +188,7 @@ List<TrainingSession> sessions(
     }.contains(s.label);
     if (result.any(
       (session) =>
-          (session.source != 'NourFrame GPS' || couldBeWalk) &&
+          (session.source != 'Tamble GPS' || couldBeWalk) &&
           overlaps(session, s.startMs, s.endMs),
     )) {
       continue;

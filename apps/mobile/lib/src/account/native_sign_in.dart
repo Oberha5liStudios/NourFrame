@@ -119,7 +119,7 @@ class _NativeSignInState extends State<NativeSignIn> {
           enableSuggestions: false,
           obscureText: true,
           decoration: const InputDecoration(
-            labelText: 'Link from your NourFrame email',
+            labelText: 'Link from your Tamble email',
           ),
         ),
         actions: [
@@ -143,7 +143,7 @@ class _NativeSignInState extends State<NativeSignIn> {
         !uri.queryParameters.containsKey('key')) {
       setState(
         () => error =
-            'Use the verification or recovery link from your NourFrame email.',
+            'Use the verification or recovery link from your Tamble email.',
       );
       return;
     }
@@ -166,7 +166,7 @@ class _NativeSignInState extends State<NativeSignIn> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('NourFrame'),
+        title: const Text('Tamble'),
         leading: IconButton(
           tooltip: 'Back',
           onPressed: () => finish(null),

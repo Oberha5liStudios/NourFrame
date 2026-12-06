@@ -28,7 +28,7 @@ import {
 } from './schema.js';
 export function requireMobile(ctx: UserContext) {
   if (ctx.clientId !== 'healthos-mobile')
-    throw new DomainError('Open this control in the NourFrame app.', 'FORBIDDEN');
+    throw new DomainError('Open this control in the Tamble app.', 'FORBIDDEN');
 }
 export class ActivityService {
   constructor(private db: DB) {}
@@ -268,7 +268,7 @@ export class ActivityService {
             return overlap > 0 && overlap >= 0.7 * Math.min(b - a, d - c);
           }),
       )
-      .map((g) => ({ ...g, title: 'GPS walk', source: 'NourFrame GPS', minutes: g.activeMs / 60000 }));
+      .map((g) => ({ ...g, title: 'GPS walk', source: 'Tamble GPS', minutes: g.activeMs / 60000 }));
     if (name === 'get_activity_history')
       return {
         days,

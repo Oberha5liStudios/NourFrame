@@ -81,7 +81,7 @@ class WalkRecorder extends ChangeNotifier {
     if (perm != LocationPermission.always &&
         perm != LocationPermission.whileInUse) {
       throw StateError(
-        'Allow location while using NourFrame in the app permissions to record your route.',
+        'Allow location while using Tamble in the app permissions to record your route.',
       );
     }
   }
@@ -131,7 +131,7 @@ class WalkRecorder extends ChangeNotifier {
             distanceFilter: 4,
             intervalDuration: const Duration(seconds: 5),
             foregroundNotificationConfig: const ForegroundNotificationConfig(
-              notificationTitle: 'NourFrame walk in progress',
+              notificationTitle: 'Tamble walk in progress',
               notificationText: 'Tap to return to your walk.',
               notificationChannelName: 'Walk recording',
               notificationIcon: AndroidResource(

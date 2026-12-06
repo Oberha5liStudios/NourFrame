@@ -190,7 +190,7 @@ export class HevyService {
         .delete(states)
         .where(and(eq(states.stateHash, digest(state)), sql`${states.expires}>now()`))
         .returning();
-      if (!r) throw new DomainError('Connection request expired. Start again in NourFrame.', 'VALIDATION');
+      if (!r) throw new DomainError('Connection request expired. Start again in Tamble.', 'VALIDATION');
       let c: Credentials;
       try {
         c = await this.token({
@@ -199,7 +199,7 @@ export class HevyService {
           redirect_uri: this.options.redirectUri!,
         });
       } catch {
-        throw new DomainError('Hevy authorization failed. Start again in NourFrame.', 'VALIDATION');
+        throw new DomainError('Hevy authorization failed. Start again in Tamble.', 'VALIDATION');
       }
       await this.link(tx, r.owner, c);
     });

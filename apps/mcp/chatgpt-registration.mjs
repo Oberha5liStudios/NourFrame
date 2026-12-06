@@ -53,7 +53,7 @@ if (process.argv[2] === '--check') {
         !['authorization_endpoint', 'token_endpoint', 'jwks_uri'].every(field =>
           auth[field] === oidc[field] && new URL(auth[field]).origin === issuerUrl.origin))
       throw Error('The public planner and Keycloak OAuth endpoints do not agree');
-    console.log('Domain OAuth verified for NourFrame.');
+    console.log('Domain OAuth verified for Tamble.');
     process.exit(0);
   }
   if (auth.issuer !== issuer || !auth.code_challenge_methods_supported?.includes('S256') ||
@@ -127,7 +127,7 @@ export function createRegistrationServer(windowFile = tokenFile, keycloak = real
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
         headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
         body: JSON.stringify({
-          clientId, name: 'ChatGPT for NourFrame', protocol: 'openid-connect',
+          clientId, name: 'ChatGPT for Tamble', protocol: 'openid-connect',
           publicClient, clientAuthenticatorType: 'client-secret', standardFlowEnabled: true,
           directAccessGrantsEnabled: false, implicitFlowEnabled: false, serviceAccountsEnabled: false,
           consentRequired: true, fullScopeAllowed: false, redirectUris: input.redirect_uris,
@@ -138,7 +138,7 @@ export function createRegistrationServer(windowFile = tokenFile, keycloak = real
       if (result.status !== 201) return reply(503, { error: 'registration_unavailable' });
       const client = await result.json();
       if (client.clientId !== clientId || (!publicClient && !client.secret)) throw Error();
-      reply(201, { ...input, client_id: clientId, client_name: 'ChatGPT for NourFrame',
+      reply(201, { ...input, client_id: clientId, client_name: 'ChatGPT for Tamble',
         client_id_issued_at: Math.floor(Date.now() / 1000),
         ...(!publicClient && { client_secret: client.secret, client_secret_expires_at: 0 }) });
     } catch {

@@ -74,7 +74,7 @@ class ApiService {
         ),
       ){
     final url=Uri.parse(_dio.options.baseUrl);
-    if(url.scheme!='https' && !{'localhost','127.0.0.1','::1'}.contains(url.host))throw StateError('NourFrame requires HTTPS for a remote API.');
+    if(url.scheme!='https' && !{'localhost','127.0.0.1','::1'}.contains(url.host))throw StateError('Tamble requires HTTPS for a remote API.');
     Future<String?>? refreshing;
     _dio.interceptors.add(InterceptorsWrapper(onError:(error,handler) async{
       if(error.response?.statusCode==410 && error.response?.data is Map && error.response?.data['error']=='account_closed'){

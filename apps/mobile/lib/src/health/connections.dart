@@ -94,7 +94,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile.fromData(bytes, mimeType: 'application/json')],
-          fileNameOverrides: ['NourFrame-health.json'],
+          fileNameOverrides: ['Tamble-health.json'],
           sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
         ),
       );
@@ -193,7 +193,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
                       : () async {
                           if (await confirm(
                             'Disconnect Hevy?',
-                            'Remove the saved credential and imported training from NourFrame. Your Hevy account keeps its records.',
+                            'Remove the saved credential and imported training from Tamble. Your Hevy account keeps its records.',
                             'Disconnect',
                           )) {
                             await run(ctrl.disconnect);
@@ -342,7 +342,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Sync daily summaries to my server'),
                     subtitle: const Text(
-                      'Uploads daily values and sources for selected categories. Only the NourFrame mobile client can read this copy.',
+                      'Uploads daily values and sources for selected categories. Only the Tamble mobile client can read this copy.',
                     ),
                     value: cfg['consent'] != null,
                     onChanged:
@@ -401,8 +401,8 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
                                 if (await confirm(
                                   'Revoke device access?',
                                   Platform.isIOS
-                                      ? 'Clears imported readings. In Apple Health, open your profile, Apps and Services, then NourFrame to turn off read access.'
-                                      : 'Clears imported readings and revokes NourFrame’s Health Connect permissions.',
+                                      ? 'Clears imported readings. In Apple Health, open your profile, Apps and Services, then Tamble to turn off read access.'
+                                      : 'Clears imported readings and revokes Tamble’s Health Connect permissions.',
                                   'Continue',
                                 )) {
                                   await run(() async {

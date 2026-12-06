@@ -56,7 +56,7 @@ export function buildApi(
   void app.register(rateLimit, { max: 120, timeWindow: '1 minute' });
   void app.register(swagger, {
     openapi: {
-      info: { title: 'NourFrame API', version: '0.1.0' },
+      info: { title: 'Tamble API', version: '0.1.0' },
       components: {
         securitySchemes: {
           oidc: {

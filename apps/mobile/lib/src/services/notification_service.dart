@@ -241,8 +241,8 @@ class NotificationService {
       if (existing[id] == payload) continue;
       await _plugin.zonedSchedule(
         id: id,
-        title: hidden ? 'NourFrame reminder' : r['name'],
-        body: 'Open NourFrame',
+        title: hidden ? 'Tamble reminder' : r['name'],
+        body: 'Open Tamble',
         scheduledDate: when,
         matchDateTimeComponents: r['weekday'] == 0
             ? DateTimeComponents.time
@@ -337,7 +337,7 @@ class NotificationService {
         await _plugin.zonedSchedule(
           id: id,
           title: hidden
-              ? 'NourFrame meal reminder'
+              ? 'Tamble meal reminder'
               : 'Time for ${m.category.replaceAll('_', ' ')} — ${m.name}',
           body: hidden
               ? 'Open your planner to view this meal.'

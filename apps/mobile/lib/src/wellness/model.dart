@@ -75,7 +75,7 @@ class WellnessHistory {
       'GPS walk',
       DateTime.parse(v['start']).millisecondsSinceEpoch,
       DateTime.parse(v['end']).millisecondsSinceEpoch,
-      'NourFrame GPS',
+      'Tamble GPS',
       activeMs: v['activeMs'],
     );
   });

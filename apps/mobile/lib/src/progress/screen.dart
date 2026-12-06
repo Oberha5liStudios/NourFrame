@@ -10,7 +10,6 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart' show DateFormat;
-import 'package:go_router/go_router.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -215,13 +214,6 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             Row(
               children: [
                 const Expanded(child: BrandMark()),
-                IconButton(
-                  tooltip: 'Meal reminders',
-                  icon: const Icon(Icons.notifications_none_rounded),
-                  onPressed: () => context.go(
-                    '/planner?settings=reminders&tap=${DateTime.now().millisecondsSinceEpoch}',
-                  ),
-                ),
                 IconButton(
                   tooltip: 'Account',
                   icon: const CircleAvatar(

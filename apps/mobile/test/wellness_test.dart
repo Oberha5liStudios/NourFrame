@@ -12,7 +12,7 @@ import 'package:healthos/src/wellness/model.dart';
 import 'package:healthos/src/wellness/walk.dart';
 
 void main() {
-  testWidgets('NourFrame stays light when the phone changes appearance', (
+  testWidgets('Tamble stays light when the phone changes appearance', (
     tester,
   ) async {
     final dispatcher = tester.platformDispatcher;
@@ -26,7 +26,7 @@ void main() {
     for (final mode in [Brightness.dark, Brightness.light, Brightness.dark]) {
       dispatcher.platformBrightnessTestValue = mode;
       await tester.pumpAndSettle();
-      final context = tester.element(find.text('NourFrame'));
+      final context = tester.element(find.text('Tamble'));
       expect(Theme.of(context).brightness, Brightness.light);
       expect(
         context.findAncestorWidgetOfExactType<Material>()!.color,
@@ -152,7 +152,7 @@ void main() {
       amount: 0,
       label: 'Walking',
     );
-    expect(sessions([wearable], {}, gps: h.gps).single.source, 'NourFrame GPS');
+    expect(sessions([wearable], {}, gps: h.gps).single.source, 'Tamble GPS');
     final cycling = wearable.copyWith(label: 'Cycling');
     expect(sessions([cycling], {}, gps: h.gps), hasLength(2));
     final privatePayload = (await db.wellnessQueue()).single.payloadJson;

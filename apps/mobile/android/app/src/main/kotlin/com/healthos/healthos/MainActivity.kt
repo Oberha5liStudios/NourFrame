@@ -30,7 +30,7 @@ class HealthPrivacyActivity : Activity() {
                 textSize = 18f
                 setPadding(42, 64, 42, 42)
                 text =
-                    "NourFrame health data\n\nYou choose which categories NourFrame reads. Your last 28 days are imported on this phone for activity, sleep, recovery and progress.\n\nYou can separately enable daily summary sync to your own NourFrame server. Device health data is excluded from assistant tools.\n\nOpen Health in NourFrame to export or delete imported copies. Use Health Connect settings to revoke access. NourFrame never writes to Health Connect."
+                    "Tamble health data\n\nYou choose which categories Tamble reads. Your last 28 days are imported on this phone for activity, sleep, recovery and progress.\n\nYou can separately enable daily summary sync to your own Tamble server. Device health data is excluded from assistant tools.\n\nOpen Health in Tamble to export or delete imported copies. Use Health Connect settings to revoke access. Tamble never writes to Health Connect."
             }
         )
     }
