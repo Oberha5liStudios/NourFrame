@@ -90,20 +90,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  const Expanded(child: BrandMark()),
-                  IconButton(
-                    tooltip: 'Account',
-                    onPressed: () => widget.onProfile(ref),
-                    icon: const CircleAvatar(
-                      radius: 15,
-                      backgroundColor: Color(0xffe4f3e9),
-                      child: Icon(Icons.person_outline, color: leaf, size: 20),
-                    ),
-                  ),
-                ],
-              ),
+              BrandProfileHeader(onProfile: () => widget.onProfile(ref)),
               Row(
                 children: [
                   Expanded(

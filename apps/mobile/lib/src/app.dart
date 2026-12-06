@@ -61,7 +61,9 @@ final _router = GoRouter(
           GoRoute(path: 'routine', redirect: (_, _) => '/health?section=routine&tap=${DateTime.now().microsecondsSinceEpoch}'),
           GoRoute(path: 'trends', builder: (_, _) => const ActivityTrends()),
         ]),
-        _tab('/walks', (_, _) => const WalkPage()),
+        _tab('/walks', (context, _) => WalkPage(
+          onProfile: (ref) => _showSettings(context, ref, showConnections: true),
+        )),
       ],
     ),
   ],

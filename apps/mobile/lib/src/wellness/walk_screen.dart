@@ -12,7 +12,8 @@ import 'sync.dart';
 import 'walk.dart';
 
 class WalkPage extends ConsumerStatefulWidget {
-  const WalkPage({super.key});
+  const WalkPage({required this.onProfile, super.key});
+  final void Function(WidgetRef) onProfile;
   @override
   ConsumerState<WalkPage> createState() => _WalkPageState();
 }
@@ -36,19 +37,25 @@ class _WalkPageState extends ConsumerState<WalkPage> {
     final weight = weights
         .where((w) => !w.measuredAt.isAfter(DateTime.now()))
         .lastOrNull;
-    return Scaffold(
-      appBar: AppBar(title: const Row(mainAxisSize: MainAxisSize.min, children: [
-        SunriseBowl(size: 28), SizedBox(width: 8), Text('Walks'),
-      ])),
-      body: ListenableBuilder(
+    return SafeArea(
+      child: ListenableBuilder(
         listenable: recorder,
         child: WalkSummary(
           period: period,
           onPeriodChanged: (value) => setState(() => period = value),
         ),
         builder: (ctx, summary) => ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 5, 16, 24),
           children: [
+            BrandProfileHeader(onProfile: () => widget.onProfile(ref)),
+            Text(
+              'Walks',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                letterSpacing: -1,
+              ),
+            ),
+            const SizedBox(height: 14),
             Panel([
               Row(
                 children: [

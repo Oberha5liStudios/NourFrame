@@ -123,6 +123,12 @@ void main() {
       }
 
       await tap(tab('Walks'));
+      expect(find.bySemanticsLabel('Tamble'), findsOneWidget);
+      await tap(find.byTooltip('Account'));
+      expect(find.text('Profile'), findsOneWidget);
+      expect(find.text('Account & privacy'), findsOneWidget);
+      await tester.tapAt(const Offset(8, 8));
+      await tester.pumpAndSettle();
       await tap(find.text('28 days'));
       expect(find.textContaining('Previous 28 days'), findsOneWidget);
       await tap(find.text('Start walk'));

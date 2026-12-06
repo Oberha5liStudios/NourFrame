@@ -20,6 +20,27 @@ class BrandMark extends StatelessWidget {
   );
 }
 
+class BrandProfileHeader extends StatelessWidget {
+  const BrandProfileHeader({required this.onProfile, super.key});
+  final VoidCallback onProfile;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const Expanded(child: BrandMark()),
+      IconButton(
+        tooltip: 'Account',
+        onPressed: onProfile,
+        icon: const CircleAvatar(
+          radius: 15,
+          backgroundColor: Color(0xffe4f3e9),
+          child: Icon(Icons.person_outline, color: tambleGreen, size: 20),
+        ),
+      ),
+    ],
+  );
+}
+
 class SunriseBowl extends StatelessWidget {
   const SunriseBowl({required this.size, super.key});
   final double size;
