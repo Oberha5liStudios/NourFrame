@@ -62,3 +62,26 @@ test('ChatGPT registration pins callbacks, limits grants and withholds registrat
   assert.equal((await register({ redirect_uris })).status, 503);
   assert.equal(calls.length, 2);
 });
+
+test('OAuth discovery advertises scopes and methods supported by the ChatGPT registration route', async t => {
+  const issuer = 'https://identity.example.test/realms/healthos';
+  const host = await listen(createRegistrationServer(undefined, undefined, issuer), t);
+  const path = '/.well-known/oauth-authorization-server/realms/healthos';
+  const response = await fetch(host + path);
+  assert.equal(response.status, 200);
+  const metadata = await response.json();
+  assert.equal(metadata.issuer, issuer);
+  assert.equal(metadata.authorization_endpoint, issuer + '/protocol/openid-connect/auth');
+  assert.equal(metadata.token_endpoint, issuer + '/protocol/openid-connect/token');
+  assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
+  assert.ok(metadata.scopes_supported.includes('plans:write'));
+  assert.ok(!metadata.scopes_supported.includes('roles'));
+  for (const method of metadata.token_endpoint_auth_methods_supported) {
+    const response = await fetch(host + new URL(metadata.registration_endpoint).pathname, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ redirect_uris: ['https://chatgpt.com/connector/oauth/test'],
+        token_endpoint_auth_method: method, scope: metadata.scopes_supported.join(' ') }),
+    });
+    assert.equal(response.status, 503); // Valid metadata, registration window closed.
+  }
+});
