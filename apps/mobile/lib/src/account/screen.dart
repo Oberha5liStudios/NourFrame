@@ -212,7 +212,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Biometric unlock'),
               subtitle: const Text(
-                'Use your fingerprint or enrolled biometric when you return to Tamble.',
+                'Unlock after 30 minutes away. You can also use your fingerprint to sign back in after signing out.',
               ),
               value: lock.enabled,
               onChanged: busy

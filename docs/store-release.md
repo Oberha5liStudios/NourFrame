@@ -1,6 +1,6 @@
 # Tamble store release preparation
 
-The Tamble Android preview uses the production sign-in under auth.nourframe.com. Local development builds can enable the development bypass. Build store artifacts with the production issuer, API origin and owner-controlled signing credentials. Confirm the Android application ID and Apple bundle ID before the first listing. Both currently use `com.healthos.healthos`. Future updates for an existing listing must retain its identifier and signing identity.
+The Tamble Android preview uses the production sign-in under auth.nourframe.com. Local development builds can enable the development bypass. Build store artifacts with the production issuer, API origin and owner-controlled signing credentials. The Android Play application ID is `com.brokencuffstudio.tamble`. Existing sideloaded Android previews and the Apple bundle use `com.healthos.healthos`. Future updates for an existing listing must retain its identifier and signing identity.
 
 ## Disclosures for the operator
 
@@ -17,6 +17,10 @@ The Tamble Android preview uses the production sign-in under auth.nourframe.com.
 **App Store.** Complete App Privacy details for the actual collection and linkage of health, fitness, precise location, identifiers and user content by the operator and enabled third parties. Verify the privacy policy, HealthKit entitlement and purpose strings, location background mode, and notification prompts. Supply review credentials and notes explaining how to start a walk and request deletion. [App Privacy details](https://developer.apple.com/app-store/app-privacy-details/) · [HealthKit privacy](https://developer.apple.com/documentation/healthkit/protecting-user-privacy) · [Account deletion](https://developer.apple.com/support/offering-account-deletion-in-your-app/) · [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
 
 ## Build and verify
+
+For the first Google Play test, open **Test and release → Testing → Internal testing** for Tamble. On **Testers**, select an email list that includes the Google account on the test phone. On **Releases**, create a release, configure Play App Signing and upload the signed Android App Bundle. Check the package name and version in the preview before rolling out to internal testing. Open the tester opt-in link using the selected Google account on the phone, join the test, then install Tamble from Google Play. [Google Play testing instructions](https://support.google.com/googleplay/android-developer/answer/9845334)
+
+The Play app installs alongside the older sideloaded preview. Let the preview finish syncing, then sign in to the Play app with the same Tamble account. Verify the synced records before removing the preview. Android stores each app’s local data, biometric enrollment and Health Connect permissions separately.
 
 For Android, put the following values in the release environment or secret manager. The build script requires a private upload keystore and HTTPS endpoints. Its output is `apps/mobile/build/app/outputs/bundle/release/app-release.aab`.
 

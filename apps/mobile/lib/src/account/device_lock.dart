@@ -1,4 +1,5 @@
 import '../branding.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
@@ -28,9 +29,11 @@ class DeviceLockGate extends StatefulWidget {
     required this.child,
     required this.onSignOut,
     required this.authService,
+    this.now = DateTime.now,
   });
   final Widget child;
   final AuthService authService;
+  final DateTime Function() now;
   final Future<void> Function() onSignOut;
   @override
   State<DeviceLockGate> createState() => _DeviceLockGateState();
@@ -39,12 +42,14 @@ class DeviceLockGate extends StatefulWidget {
 class _DeviceLockGateState extends State<DeviceLockGate>
     with WidgetsBindingObserver {
   static const keyName = AuthService.biometricSetting;
+  static const timeout = Duration(minutes: 30);
   static const storage = FlutterSecureStorage();
   final auth = LocalAuthentication();
   bool? enabled;
   bool locked = true;
   bool busy = false;
   bool background = false;
+  DateTime? leftAt;
   String? error;
 
   @override
@@ -59,16 +64,18 @@ class _DeviceLockGateState extends State<DeviceLockGate>
       final verified = widget.authService.justAuthenticated;
       widget.authService.justAuthenticated = false;
       final on = await storage.read(key: keyName) == 'yes';
+      final saved = on && !verified
+          ? await storage.read(key: AuthService.biometricLastActive)
+          : null;
       if (mounted) {
         setState(() {
           enabled = on;
           locked =
-              on &&
-              (!verified ||
-                  background ||
-                  WidgetsBinding.instance.lifecycleState !=
-                      AppLifecycleState.resumed);
+              on && !verified && !withinTimeout(DateTime.tryParse(saved ?? ''));
         });
+        if (on && !locked && (background || verified)) {
+          await rememberActive(background ? leftAt! : widget.now());
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -76,6 +83,23 @@ class _DeviceLockGateState extends State<DeviceLockGate>
           error = 'Could not read the unlock setting.';
         });
       }
+    }
+  }
+
+  bool withinTimeout(DateTime? instant) {
+    if (instant == null) return false;
+    final elapsed = widget.now().difference(instant);
+    return !elapsed.isNegative && elapsed < timeout;
+  }
+
+  Future<void> rememberActive(DateTime instant) async {
+    try {
+      await storage.write(
+        key: AuthService.biometricLastActive,
+        value: instant.toUtc().toIso8601String(),
+      );
+    } on Exception {
+      // The in-memory deadline still applies. A cold start uses the last saved time.
     }
   }
 
@@ -87,11 +111,17 @@ class _DeviceLockGateState extends State<DeviceLockGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) background = false;
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
+    if (state == AppLifecycleState.resumed && background) {
+      background = false;
+      if (enabled == true && !locked && !withinTimeout(leftAt)) {
+        setState(() => locked = true);
+      }
+    } else if (!background &&
+        (state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden)) {
       background = true;
-      if (enabled == true && !locked) setState(() => locked = true);
+      leftAt = widget.now();
+      if (enabled == true && !locked) rememberActive(leftAt!);
     }
   }
 
@@ -111,9 +141,11 @@ class _DeviceLockGateState extends State<DeviceLockGate>
     try {
       if (!await authenticate() || !mounted || background) return false;
       if (next) {
+        await rememberActive(widget.now());
         await storage.write(key: keyName, value: 'yes');
       } else {
         await storage.delete(key: keyName);
+        await storage.delete(key: AuthService.biometricLastActive);
       }
       if (mounted) {
         setState(() {
@@ -138,6 +170,7 @@ class _DeviceLockGateState extends State<DeviceLockGate>
     try {
       if (await authenticate() && mounted && !background) {
         setState(() => locked = false);
+        await rememberActive(widget.now());
       }
     } on Exception {
       if (mounted) {

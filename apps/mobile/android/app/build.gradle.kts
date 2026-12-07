@@ -27,7 +27,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.healthos.healthos"
+        applicationId = if (providers.gradleProperty("tambleLegacyPreview").orNull == "true") {
+            "com.healthos.healthos"
+        } else {
+            "com.brokencuffstudio.tamble"
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

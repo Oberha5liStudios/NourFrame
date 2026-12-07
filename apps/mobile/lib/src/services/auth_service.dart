@@ -36,6 +36,7 @@ class AuthService {
   );
 
   static const biometricSetting = 'device_biometric_lock';
+  static const biometricLastActive = 'device_biometric_last_active';
   static const _owner = 'biometric_account';
   static const _savedGrant = 'fingerprint_sign_in';
   static const _vault = FlutterSecureStorage(
@@ -151,7 +152,9 @@ class AuthService {
         await _storage.delete(key: biometricSetting);
       }
       await _forgetGrant();
-      return _storeSession(response);
+      final session = await _storeSession(response);
+      justAuthenticated = true;
+      return session;
     });
   }
 
@@ -288,6 +291,7 @@ class AuthService {
       await _storage.delete(key: 'access_token');
       await _storage.delete(key: 'refresh_token');
       await _storage.delete(key: 'expires_at');
+      await _storage.delete(key: biometricLastActive);
     }
   });
 }

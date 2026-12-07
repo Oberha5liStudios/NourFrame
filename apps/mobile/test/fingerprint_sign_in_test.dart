@@ -37,6 +37,7 @@ void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({
       AuthService.biometricSetting: 'yes',
+      AuthService.biometricLastActive: DateTime.now().toUtc().toIso8601String(),
       'access_token': fixtureAccess('test-account'),
       'refresh_token': 'synthetic-grant',
     });
@@ -46,6 +47,7 @@ void main() {
 
   test('sign-out clears the active session and fingerprint restores the enrolled account', () async {
     await auth.signOut(keepFingerprint: true);
+    expect(await storage.read(key: AuthService.biometricLastActive), isNull);
     expect(await auth.restore(), isNull);
     expect(await storage.read(key: 'refresh_token'), isNull);
     expect(await auth.hasBiometricSignIn(), isTrue);
